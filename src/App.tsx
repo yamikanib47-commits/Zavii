@@ -334,15 +334,6 @@ export default function App() {
     });
   }, [opportunities, search]);
 
-  const categoryCounts = useMemo(() => {
-    return {
-      suv: locationAndTypeFiltered.filter((l) => l.category === 'suv').length,
-      saloon: locationAndTypeFiltered.filter((l) => l.category === 'saloon').length,
-      all: locationAndTypeFiltered.length,
-      electric: locationAndTypeFiltered.filter((l) => l.category === 'electric').length,
-    };
-  }, [locationAndTypeFiltered]);
-
   const displayedOpportunities = useMemo(() => {
     const base =
       selectedCategory === 'all'
@@ -505,11 +496,13 @@ export default function App() {
     { id: 'profile', label: 'Profile', mobileLabel: 'Profile' },
   ];
 
-  const categories: { id: CarCategory; label: string; count: number }[] = [
-    { id: 'suv', label: 'SUVs', count: categoryCounts.suv },
-    { id: 'saloon', label: 'Saloons', count: categoryCounts.saloon },
-    { id: 'all', label: 'All cars', count: categoryCounts.all },
-    { id: 'electric', label: 'Electric', count: categoryCounts.electric },
+  const categories: { id: CarCategory; label: string }[] = [
+    { id: 'all', label: 'All cars' },
+    { id: 'sedan', label: 'Sedan' },
+    { id: 'hatchback', label: 'Hatchback' },
+    { id: 'suv', label: 'SUV' },
+    { id: 'pickup', label: 'Pickup' },
+    { id: 'other', label: 'Other' },
   ];
 
   const sortOptions: { id: SortOption; label: string }[] = [
@@ -1065,9 +1058,9 @@ export default function App() {
                   </span>
                 </div>
 
-                {/* 4 Category Tiles with Vehicle Illustrations */}
+                {/* Circular Vehicle Category Selector (All cars -> Other) */}
                 <div
-                  className="grid grid-cols-4 gap-2 sm:gap-3 mt-3.5 sm:mt-4"
+                  className="flex items-start justify-between gap-2 sm:gap-3 mt-4 overflow-x-auto pb-1 no-scrollbar"
                   role="group"
                   aria-label="Filter by vehicle category"
                 >
@@ -1077,23 +1070,31 @@ export default function App() {
                       <button
                         key={cat.id}
                         type="button"
+                        aria-pressed={isActive}
                         onClick={() => setSelectedCategory(cat.id)}
-                        className={`rounded-[14px] sm:rounded-[16px] py-2.5 sm:py-3 px-2 flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F1633] ${
-                          isActive
-                            ? 'bg-[#66F7C2] text-[#0F1633]'
-                            : 'bg-[#D8DCEC] hover:bg-[#CED4E7] text-[#0F1633]'
-                        }`}
+                        className="group flex flex-col items-center gap-1.5 shrink-0 min-w-[56px] sm:flex-1 sm:min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F1633] rounded-2xl py-0.5"
                       >
-                        <CategoryIllustration
-                          category={cat.id}
-                          className="w-7 h-4 sm:w-8 sm:h-[18px] text-[#0F1633]/85 mb-1"
-                        />
-                        <div className="text-[10.5px] sm:text-[11px] font-medium text-[#0F1633]/70 truncate max-w-full">
+                        <span
+                          className={`w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] rounded-full flex items-center justify-center transition-all duration-150 ${
+                            isActive
+                              ? 'bg-[#66F7C2] ring-2 ring-[#0F1633] shadow-[0_6px_16px_rgba(15,22,51,0.12)]'
+                              : 'bg-[#E5E8F3] group-hover:bg-[#D8DCEC] ring-1 ring-[#D4D9E8]'
+                          }`}
+                        >
+                          <CategoryIllustration
+                            category={cat.id}
+                            className="w-10 h-6 sm:w-12 sm:h-7"
+                          />
+                        </span>
+                        <span
+                          className={`text-[11px] sm:text-[11.5px] leading-tight whitespace-nowrap transition-colors ${
+                            isActive
+                              ? 'font-semibold text-[#0F1633]'
+                              : 'font-medium text-[#4C5570] group-hover:text-[#0F1633]'
+                          }`}
+                        >
                           {cat.label}
-                        </div>
-                        <div className="text-[12.5px] sm:text-[14px] font-semibold text-[#0F1633] tabular-nums mt-0.5 whitespace-nowrap">
-                          {cat.count} {cat.count === 1 ? 'request' : 'requests'}
-                        </div>
+                        </span>
                       </button>
                     );
                   })}

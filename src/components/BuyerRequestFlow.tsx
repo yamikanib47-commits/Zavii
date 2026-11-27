@@ -50,7 +50,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
 
   const [draft, setDraft] = useState<BuyerRequestDraft>({
     makeModel: 'Toyota Mark X',
-    category: 'saloon',
+    category: 'sedan',
     yearFrom: '2014 or newer',
     transmission: 'Automatic',
     fuel: 'Petrol',
@@ -248,9 +248,11 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                       }
                       className="w-full h-11 px-3 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
                     >
-                      <option value="saloon">Saloon / Hatchback</option>
+                      <option value="sedan">Sedan / Saloon</option>
+                      <option value="hatchback">Hatchback</option>
                       <option value="suv">SUV / 4x4</option>
-                      <option value="electric">Electric / Hybrid</option>
+                      <option value="pickup">Pickup / Bakkie</option>
+                      <option value="other">Other (Coupe, Canter, EV)</option>
                     </select>
                   </div>
                   <div>

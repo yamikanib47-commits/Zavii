@@ -1,4 +1,4 @@
-export type CarCategory = 'all' | 'suv' | 'saloon' | 'electric';
+export type CarCategory = 'all' | 'sedan' | 'hatchback' | 'suv' | 'pickup' | 'other';
 
 export type SortOption = 'top-fees' | 'newest' | 'closest';
 

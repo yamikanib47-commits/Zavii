@@ -156,9 +156,10 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                 Explore freely — verify your phone only when you submit
               </span>
               <div className="flex items-center gap-3">
-                <CategoryIllustration category="saloon" className="w-6 h-3.5 text-[#0F1633]/70" />
-                <CategoryIllustration category="suv" className="w-6 h-3.5 text-[#0F1633]/70" />
-                <CategoryIllustration category="electric" className="w-6 h-3.5 text-[#0F1633]/70" />
+                <CategoryIllustration category="sedan" className="w-8 h-5 text-[#0F1633]/75" />
+                <CategoryIllustration category="hatchback" className="w-8 h-5 text-[#0F1633]/75" />
+                <CategoryIllustration category="suv" className="w-8 h-5 text-[#0F1633]/75" />
+                <CategoryIllustration category="pickup" className="w-8 h-5 text-[#0F1633]/75" />
               </div>
             </div>
           </div>
