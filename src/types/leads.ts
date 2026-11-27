@@ -1,0 +1,281 @@
+export type CarCategory = 'all' | 'suv' | 'saloon' | 'electric';
+
+export type SortOption = 'top-fees' | 'newest' | 'closest';
+
+export type RequestDirection = 'all' | 'buyer' | 'seller';
+
+export type WorkspaceTab =
+  | 'opportunities'
+  | 'my-offers'
+  | 'connections'
+  | 'wallet'
+  | 'profile';
+
+export type ZambianCity =
+  | 'Lusaka'
+  | 'Kitwe'
+  | 'Ndola'
+  | 'Kabwe'
+  | 'Livingstone'
+  | 'All Zambia';
+
+export interface OpportunityRequest {
+  id: string;
+  title: string;
+  direction: 'buyer' | 'seller';
+  category: Exclude<CarCategory, 'all'>;
+  budgetAmount: number;
+  budgetDisplay: string;
+  feeAmount: number;
+  feeDisplay: string;
+  termsSummary: string;
+  yearLabel: string;
+  timeframeDays: number;
+  verificationScope: string;
+  location: Exclude<ZambianCity, 'All Zambia'>;
+  area: string;
+  distanceKm: number;
+  postedHoursAgo: number;
+  note: string;
+  specs: {
+    transmission: string;
+    fuel: string;
+    mileage: string;
+    colour: string;
+  };
+}
+
+export interface AgentOffer {
+  id: string;
+  requestId: string;
+  requestTitle: string;
+  direction: 'buyer' | 'seller';
+  location: string;
+  proposedVehicleOrPlan: string;
+  proposedFee: string;
+  status: 'Awaiting review' | 'Accepted' | 'Declined';
+  submittedAt: string;
+}
+
+export type ConnectionMilestone =
+  | 'Connected'
+  | 'Contacted'
+  | 'Meeting arranged'
+  | 'Meeting completed'
+  | 'Negotiating'
+  | 'Completed / Sold'
+  | 'Closed';
+
+export interface AgentConnection {
+  id: string;
+  refCode: string;
+  title: string;
+  direction: 'buyer' | 'seller';
+  partyName: string;
+  phone: string;
+  location: string;
+  agreedFee: string;
+  milestone: ConnectionMilestone;
+  confirmationState: 'Mutually confirmed' | 'Awaiting confirmation' | 'Self-reported';
+  createdAt: string;
+}
+
+export interface SearchCriteria {
+  location: ZambianCity;
+  vehicle: string;
+  budget: string;
+  requestType: RequestDirection;
+}
+
+export type UserRole = 'buyer' | 'seller' | 'agent';
+
+export type AgentApprovalStatus = 'none' | 'pending' | 'approved';
+
+export interface AuthSession {
+  isAuthenticated: boolean;
+  role: UserRole;
+  fullName: string;
+  phone: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  preferredContact: 'WhatsApp' | 'Phone call';
+  email?: string;
+  businessName?: string;
+  agentStatus: AgentApprovalStatus;
+  profileCompleted: boolean;
+}
+
+export interface BuyerRequestDraft {
+  makeModel: string;
+  category: Exclude<CarCategory, 'all'>;
+  yearFrom: string;
+  transmission: 'Automatic' | 'Manual' | 'Either';
+  fuel: 'Petrol' | 'Diesel' | 'Hybrid / Electric' | 'Any';
+  budgetAmount: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  timeframeDays: string;
+  colourPreference: string;
+  mileagePreference: string;
+  notes: string;
+  fullName: string;
+  phoneDigits: string;
+  preferredContact: 'WhatsApp' | 'Phone call';
+}
+
+export interface SellerRequestDraft {
+  makeModel: string;
+  year: string;
+  mileage: string;
+  transmission: 'Automatic' | 'Manual';
+  fuel: 'Petrol' | 'Diesel' | 'Hybrid / Electric';
+  askingPrice: string;
+  priceFlexibility: 'Negotiable' | 'Firm' | 'Open to offers';
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  area: string;
+  photos: string[];
+  ownershipStatus: 'owner' | 'authorised' | 'helping';
+  notes: string;
+  fullName: string;
+  phoneDigits: string;
+  preferredContact: 'WhatsApp' | 'Phone call';
+}
+
+export interface ConsumerOffer {
+  id: string;
+  requestId: string;
+  agentName: string;
+  agentBadge: string;
+  location: string;
+  title: string;
+  summary: string;
+  vehicleOrPlanPrice: string;
+  proposedFee: string;
+  terms: string;
+  timeline: string;
+  isExample?: boolean;
+  direction: 'buyer' | 'seller';
+  status: 'New' | 'Shortlisted' | 'Accepted' | 'Declined';
+  agentPhone: string;
+}
+
+export interface ConsumerRequest {
+  id: string;
+  direction: 'buyer' | 'seller';
+  title: string;
+  summary: string;
+  budgetOrPrice: string;
+  location: string;
+  status: 'Active' | 'Offers received' | 'Connected';
+  createdAt: string;
+}
+
+export type ContextualAuthReason =
+  | 'view-offers'
+  | 'accept-offer'
+  | 'agent-opportunities'
+  | 'login';
+
+export type ProfileSectionId =
+  | 'overview'
+  | 'personal'
+  | 'contact'
+  | 'buyer-preferences'
+  | 'seller-profile'
+  | 'agent-professional'
+  | 'agent-specialisations'
+  | 'verification'
+  | 'wallet'
+  | 'notifications'
+  | 'security'
+  | 'help'
+  | 'account';
+
+export type VerificationStatus =
+  | 'Not started'
+  | 'Submitted'
+  | 'Under review'
+  | 'Verified'
+  | 'Rejected'
+  | 'Action required';
+
+export interface NotificationSettings {
+  marketplace: {
+    newOffers: boolean;
+    offerAcceptance: boolean;
+    offerRejection: boolean;
+    requestUpdates: boolean;
+    connectionUpdates: boolean;
+  };
+  connections: {
+    contactReminders: boolean;
+    meetingReminders: boolean;
+    progressConfirmations: boolean;
+    disputeUpdates: boolean;
+  };
+  account: {
+    loginAlerts: boolean;
+    verificationUpdates: boolean;
+    subscriptionRenewals: boolean;
+    paymentConfirmations: boolean;
+    promotionalUpdates: boolean;
+  };
+  channels: {
+    inApp: boolean;
+    email: boolean;
+    whatsappSms: boolean;
+  };
+}
+
+export interface ProfileStateData {
+  displayName: string;
+  avatarUrl: string | null;
+  province: string;
+  language: 'English' | 'Bemba' | 'Nyanja';
+  altPhone: string;
+  phoneStatus: VerificationStatus;
+  emailStatus: VerificationStatus;
+  preferredContact: 'WhatsApp' | 'Phone call' | 'SMS';
+  createdAt: string;
+  // Buyer preferences
+  buyerBrands: string[];
+  buyerTypes: string[];
+  buyerLocations: Exclude<ZambianCity, 'All Zambia'>[];
+  buyerBudgetRange: string;
+  // Seller info
+  sellerType: 'owner' | 'authorised' | 'helping';
+  // Agent professional info
+  businessName: string;
+  businessType: 'Independent agent' | 'Dealership' | 'Vehicle supplier';
+  yearsExperience: string;
+  professionalBio: string;
+  dealershipInfo: string;
+  agentBrands: string[];
+  agentCategories: string[];
+  agentVehicleTypes: string[];
+  serviceAreas: string[];
+  publicFields: {
+    showBusinessName: boolean;
+    showDescription: boolean;
+    showExperience: boolean;
+    showServiceAreas: boolean;
+    showDirectPhone: boolean;
+  };
+  // Verification statuses
+  idVerificationStatus: VerificationStatus;
+  idDocumentLabel: string;
+  businessVerificationStatus: VerificationStatus;
+  businessDocumentLabel: string;
+  // Security & Privacy
+  biometricLogin: boolean;
+  profileVisibility: 'Visible to verified matches' | 'Private';
+  notifications: NotificationSettings;
+}
+
+export interface WalletTransaction {
+  id: string;
+  date: string;
+  description: string;
+  amount: string;
+  status: 'Completed' | 'Active';
+}
+
+

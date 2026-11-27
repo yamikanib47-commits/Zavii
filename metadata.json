@@ -1,0 +1,6 @@
+{
+  "name": "Kavii",
+  "description": "Source the car. Earn the commission. Browse buyer requests, find the right car, and get paid.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
