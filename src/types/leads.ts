@@ -19,8 +19,14 @@ export type ZambianCity =
   | 'Livingstone'
   | 'All Zambia';
 
+export type SourcingMethod =
+  | 'I already have a matching vehicle'
+  | 'I can source this vehicle'
+  | 'I have a potential seller';
+
 export interface OpportunityRequest {
   id: string;
+  refCode?: string;
   title: string;
   direction: 'buyer' | 'seller';
   category: Exclude<CarCategory, 'all'>;
@@ -36,6 +42,12 @@ export interface OpportunityRequest {
   area: string;
   distanceKm: number;
   postedHoursAgo: number;
+  postedDate?: string;
+  offersCount?: number;
+  requesterName?: string;
+  memberSince?: string;
+  requesterPhone?: string;
+  negotiableCommission?: boolean;
   note: string;
   specs: {
     transmission: string;
@@ -45,26 +57,33 @@ export interface OpportunityRequest {
   };
 }
 
+export type OfferStatus = 'Pending' | 'Accepted' | 'Declined' | 'Expired';
+
 export interface AgentOffer {
   id: string;
+  refCode?: string;
   requestId: string;
+  requestRefCode?: string;
   requestTitle: string;
   direction: 'buyer' | 'seller';
   location: string;
+  sourcingMethod?: SourcingMethod;
+  proposedPrice?: string;
   proposedVehicleOrPlan: string;
   proposedFee: string;
-  status: 'Awaiting review' | 'Accepted' | 'Declined';
+  message?: string;
+  requesterName?: string;
+  requesterPhone?: string;
+  status: OfferStatus;
   submittedAt: string;
 }
 
 export type ConnectionMilestone =
   | 'Connected'
   | 'Contacted'
-  | 'Meeting arranged'
-  | 'Meeting completed'
-  | 'Negotiating'
-  | 'Completed / Sold'
-  | 'Closed';
+  | 'Meeting Arranged'
+  | 'Negotiation'
+  | 'Completed';
 
 export interface AgentConnection {
   id: string;
@@ -72,12 +91,18 @@ export interface AgentConnection {
   title: string;
   direction: 'buyer' | 'seller';
   partyName: string;
+  partyMemberSince?: string;
   phone: string;
   location: string;
+  agreedPrice?: string;
   agreedFee: string;
+  vehicleSummary?: string;
   milestone: ConnectionMilestone;
+  vehicleStatus?: 'In progress' | 'Vehicle transaction completed' | 'Cancelled';
   confirmationState: 'Mutually confirmed' | 'Awaiting confirmation' | 'Self-reported';
   createdAt: string;
+  cancelled?: boolean;
+  issueReported?: string;
 }
 
 export interface SearchCriteria {

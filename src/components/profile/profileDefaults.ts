@@ -240,7 +240,7 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
   },
   {
     id: 'wallet',
-    label: 'Subscription & Wallet',
+    label: 'Wallet',
     subtitle: 'Plan, credits & receipts',
     group: 'trust',
     roles: ['agent'],

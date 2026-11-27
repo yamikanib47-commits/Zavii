@@ -9,20 +9,16 @@ import {
   LayoutGrid,
   Link2,
   Pencil,
-  Phone,
-  MessageCircle,
-  ShieldCheck,
   User,
   Wallet,
 } from 'lucide-react';
 import { ZaviiLogo } from './components/ZaviiLogo';
-import { LeadCard, UniformRequestCard } from './components/LeadCard';
+import { LeadCard } from './components/LeadCard';
 import { ZaviiProCard } from './components/ZaviiProCard';
 import { CategoryIllustration } from './components/CategoryIllustration';
 import {
   EditSearchModal,
   HelpModal,
-  OpportunityDetailModal,
   SignInModal,
   ZaviiProModal,
 } from './components/Modals';
@@ -33,8 +29,13 @@ import { AgentOnboardingFlow } from './components/AgentOnboardingFlow';
 import { ConsumerDashboard } from './components/ConsumerDashboard';
 import { ContextualAuthModal } from './components/ContextualAuthModal';
 import { ProfileHub } from './components/profile/ProfileHub';
+import { WalletWorkspace } from './components/wallet/WalletWorkspace';
+import { OpportunityJourney } from './components/opportunities/OpportunityJourney';
 import {
-  CONNECTION_MILESTONES,
+  ConnectionsWorkspace,
+  MyOffersWorkspace,
+} from './components/opportunities/OfferAndConnectionViews';
+import {
   INITIAL_CONNECTIONS,
   INITIAL_CONSUMER_OFFERS,
   INITIAL_CONSUMER_REQUESTS,
@@ -58,6 +59,7 @@ import {
   SearchCriteria,
   SellerRequestDraft,
   SortOption,
+  SourcingMethod,
   WorkspaceTab,
 } from './types/leads';
 
@@ -112,10 +114,11 @@ export default function App() {
     targetOffer?: ConsumerOffer | null;
   } | null>(null);
 
-  // Unread indicators for Agent Workspace nav & bell
+  // Unread indicators & detail selections for Agent Workspace
   const [seenAgentOfferIds, setSeenAgentOfferIds] = useState<string[]>([]);
   const [seenAgentConnectionIds, setSeenAgentConnectionIds] = useState<string[]>([]);
   const [showAgentNotifications, setShowAgentNotifications] = useState(false);
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
 
   const unreadAgentOffersCount = offers.filter(
     (o) => !seenAgentOfferIds.includes(o.id)
@@ -129,6 +132,12 @@ export default function App() {
   const handleAgentTabSelect = (tab: WorkspaceTab) => {
     setActiveTab(tab);
     setShowAgentNotifications(false);
+    if (tab !== 'opportunities') {
+      setActiveOpportunity(null);
+    }
+    if (tab !== 'connections') {
+      setSelectedConnectionId(null);
+    }
     if (tab === 'my-offers') {
       setSeenAgentOfferIds(offers.map((o) => o.id));
     } else if (tab === 'connections') {
@@ -352,24 +361,65 @@ export default function App() {
     [offers]
   );
 
-  const handleSubmitOffer = (
-    opportunity: OpportunityRequest,
-    proposalText: string,
-    fee: string
-  ) => {
+  const handleCreateAgentOffer = ({
+    opportunity,
+    sourcingMethod,
+    proposedPrice,
+    proposedFee,
+    message,
+  }: {
+    opportunity: OpportunityRequest;
+    sourcingMethod: SourcingMethod;
+    proposedPrice: string;
+    proposedFee: string;
+    message: string;
+  }): AgentOffer => {
     const newOffer: AgentOffer = {
       id: `off-${Date.now()}`,
+      refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
       requestId: opportunity.id,
+      requestRefCode: opportunity.refCode,
       requestTitle: opportunity.title,
       direction: opportunity.direction,
       location: opportunity.location,
-      proposedVehicleOrPlan: proposalText,
-      proposedFee: fee,
-      status: 'Awaiting review',
+      sourcingMethod,
+      proposedPrice,
+      proposedVehicleOrPlan: `${sourcingMethod} · ${proposedPrice}`,
+      proposedFee,
+      message,
+      requesterName: opportunity.requesterName || 'Verified Member',
+      requesterPhone: opportunity.requesterPhone || '+260 97 742 8190',
+      status: 'Pending',
       submittedAt: 'Just now',
     };
     setOffers((prev) => [newOffer, ...prev]);
+    return newOffer;
+  };
+
+  const handleAcceptOfferToConnection = (offer: AgentOffer): AgentConnection => {
+    setOffers((prev) =>
+      prev.map((o) => (o.id === offer.id ? { ...o, status: 'Accepted' } : o))
+    );
+    const newConn: AgentConnection = {
+      id: `conn-${Date.now()}`,
+      refCode: `ZAV-LSK-${Math.floor(1100 + Math.random() * 899)}`,
+      title: offer.requestTitle,
+      direction: offer.direction,
+      partyName: offer.requesterName || 'Verified Member',
+      partyMemberSince: 'Member since 2025',
+      phone: offer.requesterPhone || '+260 97 742 8190',
+      location: offer.location,
+      agreedPrice: offer.proposedPrice,
+      agreedFee: offer.proposedFee,
+      vehicleSummary: offer.message || offer.proposedVehicleOrPlan,
+      milestone: 'Connected',
+      vehicleStatus: 'In progress',
+      confirmationState: 'Mutually confirmed',
+      createdAt: 'Just now',
+    };
+    setConnections((prev) => [newConn, ...prev]);
     setCredits((prev) => Math.max(0, prev - 1));
+    return newConn;
   };
 
   const handleCycleLocation = () => {
@@ -388,7 +438,45 @@ export default function App() {
     setConnections((prev) =>
       prev.map((c) =>
         c.id === connId
-          ? { ...c, milestone, confirmationState: 'Awaiting confirmation' }
+          ? {
+              ...c,
+              milestone,
+              confirmationState:
+                milestone === 'Completed'
+                  ? 'Mutually confirmed'
+                  : 'Awaiting confirmation',
+            }
+          : c
+      )
+    );
+  };
+
+  const handleMarkVehicleCompleted = (connId: string) => {
+    setConnections((prev) =>
+      prev.map((c) =>
+        c.id === connId
+          ? {
+              ...c,
+              milestone: 'Completed',
+              vehicleStatus: 'Vehicle transaction completed',
+              confirmationState: 'Mutually confirmed',
+            }
+          : c
+      )
+    );
+  };
+
+  const handleReportConnectionIssue = (connId: string, reason: string) => {
+    setConnections((prev) =>
+      prev.map((c) => (c.id === connId ? { ...c, issueReported: reason } : c))
+    );
+  };
+
+  const handleCancelConnection = (connId: string) => {
+    setConnections((prev) =>
+      prev.map((c) =>
+        c.id === connId
+          ? { ...c, cancelled: true, vehicleStatus: 'Cancelled' }
           : c
       )
     );
@@ -413,7 +501,7 @@ export default function App() {
       mobileLabel: 'Connections',
       hasUnread: unreadAgentConnectionsCount > 0,
     },
-    { id: 'wallet', label: 'Subscription & Wallet', mobileLabel: 'Wallet' },
+    { id: 'wallet', label: 'Wallet', mobileLabel: 'Wallet' },
     { id: 'profile', label: 'Profile', mobileLabel: 'Profile' },
   ];
 
@@ -812,7 +900,22 @@ export default function App() {
       {/* MAIN WORKSPACE CONTENT                                               */}
       {/* ==================================================================== */}
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-7 lg:pt-8">
-        {activeTab === 'opportunities' && (
+        {activeTab === 'opportunities' && activeOpportunity && (
+          <OpportunityJourney
+            opportunity={activeOpportunity}
+            existingOffer={
+              offers.find((o) => o.requestId === activeOpportunity.id) || null
+            }
+            onCreateOffer={handleCreateAgentOffer}
+            onBackToOpportunities={() => setActiveOpportunity(null)}
+            onGoToMyOffers={() => {
+              setActiveOpportunity(null);
+              handleAgentTabSelect('my-offers');
+            }}
+          />
+        )}
+
+        {activeTab === 'opportunities' && !activeOpportunity && (
           <>
             {/* Tablet Hero Headline */}
             <h1 className="hidden sm:block lg:hidden text-[25px] font-semibold tracking-[-0.02em] text-[#0F1633] mb-4">
@@ -1112,161 +1215,47 @@ export default function App() {
         {/* MY OFFERS TAB                                                      */}
         {/* ==================================================================== */}
         {activeTab === 'my-offers' && (
-          <section className="max-w-3xl">
-            <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
-              My Offers
-            </h1>
-            <div className="mt-4 space-y-3.5">
-              {offers.map((offer) => (
-                <UniformRequestCard
-                  key={offer.id}
-                  title={offer.requestTitle}
-                  badgeText={offer.status}
-                  badgeHighlight={offer.status === 'Accepted'}
-                  leftPrimary={offer.proposedFee}
-                  leftLabel="Proposed fee"
-                  leftSecondary={offer.location}
-                  centerValue={offer.submittedAt}
-                  centerLabel="Submitted"
-                  rightPrimary={offer.status}
-                  rightLabel="Offer status"
-                  rightSecondary={
-                    offer.direction === 'seller' ? 'Seller request' : 'Buyer request'
-                  }
-                  verified
-                  verifiedLabel="Verified"
-                  footerBold={offer.location}
-                  footerMuted={
-                    offer.direction === 'seller' ? 'Seller request' : 'Buyer request'
-                  }
-                  ctaLabel={offer.status}
-                  ctaHighlight={offer.status === 'Accepted'}
-                />
-              ))}
-            </div>
-          </section>
+          <MyOffersWorkspace
+            offers={offers}
+            connections={connections}
+            onAcceptOfferToConnection={handleAcceptOfferToConnection}
+            onOpenConnectionDetails={(conn) => {
+              handleAgentTabSelect('connections');
+              setSelectedConnectionId(conn.id);
+            }}
+            onBackToOpportunities={() => handleAgentTabSelect('opportunities')}
+          />
         )}
 
         {/* ================================================================== */}
         {/* CONNECTIONS TAB                                                    */}
         {/* ==================================================================== */}
         {activeTab === 'connections' && (
-          <section className="max-w-3xl">
-            <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
-              Connections
-            </h1>
-            <div className="mt-4 space-y-3.5">
-              {connections.map((conn) => (
-                <div
-                  key={conn.id}
-                  className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 space-y-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="text-[11.5px] font-semibold text-[#6E758A] tabular-nums">
-                        {conn.refCode} · {conn.createdAt}
-                      </div>
-                      <h3 className="text-[16px] font-semibold text-[#0F1633] mt-0.5">
-                        {conn.title}
-                      </h3>
-                      <div className="text-[12.5px] text-[#6E758A] mt-0.5">
-                        {conn.partyName} · {conn.location} · Fee {conn.agreedFee}
-                      </div>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold whitespace-nowrap">
-                      {conn.milestone}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F0F2F7]">
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={`https://wa.me/${conn.phone.replace(/[^0-9]/g, '')}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#1B254F] transition-colors"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        WhatsApp
-                      </a>
-                      <a
-                        href={`tel:${conn.phone.replace(/\s+/g, '')}`}
-                        className="px-4 py-2 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#E1E5F0] transition-colors"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        {conn.phone}
-                      </a>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <select
-                        aria-label="Update milestone"
-                        value={conn.milestone}
-                        onChange={(e) =>
-                          handleUpdateMilestone(
-                            conn.id,
-                            e.target.value as ConnectionMilestone
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-full border border-[#DCE0EE] bg-white text-[12px] font-medium text-[#0F1633] focus:outline-none"
-                      >
-                        {CONNECTION_MILESTONES.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                      <span className="text-[11px] text-[#6E758A]">
-                        {conn.confirmationState}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
+          <ConnectionsWorkspace
+            connections={connections}
+            selectedConnectionId={selectedConnectionId}
+            onSelectConnection={setSelectedConnectionId}
+            onUpdateMilestone={handleUpdateMilestone}
+            onMarkVehicleCompleted={handleMarkVehicleCompleted}
+            onReportIssue={handleReportConnectionIssue}
+            onCancelConnection={handleCancelConnection}
+            onBackToOpportunities={() => handleAgentTabSelect('opportunities')}
+          />
         )}
 
         {/* ================================================================== */}
-        {/* SUBSCRIPTION & WALLET TAB                                          */}
+        {/* WALLET TAB                                                         */}
         {/* ==================================================================== */}
-        {activeTab === 'wallet' && (
-          <section className="max-w-3xl">
-            <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
-              Subscription &amp; Wallet
-            </h1>
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-6">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6E758A]">
-                  Connection credits
-                </div>
-                <div className="text-[32px] font-semibold text-[#0F1633] tabular-nums mt-1">
-                  {credits} credits
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCredits((c) => c + 5)}
-                    className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12px] font-medium hover:bg-[#1B254F] transition-colors cursor-pointer tabular-nums"
-                  >
-                    +5 credits · K150
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCredits((c) => c + 15)}
-                    className="px-4 py-2 rounded-full bg-[#D8DCEC] text-[#0F1633] text-[12px] font-medium hover:bg-[#CED4E7] transition-colors cursor-pointer tabular-nums"
-                  >
-                    +15 credits · K390
-                  </button>
-                </div>
-              </div>
-
-              <ZaviiProCard
-                variant="sidebar"
-                onExplore={() => setShowProModal(true)}
-              />
-            </div>
-          </section>
+        {activeTab === 'wallet' && session && (
+          <WalletWorkspace
+            session={session}
+            credits={credits}
+            hasUnreadNotifications={hasAnyAgentUnread}
+            onUpdateCredits={(next) => setCredits(next)}
+            onNavigateToConnections={() => handleAgentTabSelect('connections')}
+            onNavigateToProfile={() => handleAgentTabSelect('profile')}
+            onOpenHelp={() => setShowHelpModal(true)}
+          />
         )}
 
         {/* ================================================================== */}
@@ -1347,15 +1336,6 @@ export default function App() {
           criteria={search}
           onSave={(next) => setSearch(next)}
           onClose={() => setShowEditSearch(false)}
-        />
-      )}
-
-      {activeOpportunity && (
-        <OpportunityDetailModal
-          opportunity={activeOpportunity}
-          hasOffer={submittedRequestIds.has(activeOpportunity.id)}
-          onSubmitOffer={handleSubmitOffer}
-          onClose={() => setActiveOpportunity(null)}
         />
       )}
 

@@ -1,0 +1,594 @@
+import React, { useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Car,
+  Check,
+  CheckCircle2,
+  Clock,
+  Lock,
+  MapPin,
+  Share2,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  AgentOffer,
+  OpportunityRequest,
+  SourcingMethod,
+} from '../../types/leads';
+
+type JourneyStage = 'details' | 'submit' | 'success';
+
+const SOURCING_METHODS: SourcingMethod[] = [
+  'I already have a matching vehicle',
+  'I can source this vehicle',
+  'I have a potential seller',
+];
+
+const formatZmw = (digits: string): string => {
+  const num = Number(digits.replace(/[^0-9]/g, ''));
+  if (!num) return '';
+  return `K${num.toLocaleString('en-US')}`;
+};
+
+interface OpportunityJourneyProps {
+  opportunity: OpportunityRequest;
+  existingOffer?: AgentOffer | null;
+  onCreateOffer: (payload: {
+    opportunity: OpportunityRequest;
+    sourcingMethod: SourcingMethod;
+    proposedPrice: string;
+    proposedFee: string;
+    message: string;
+  }) => AgentOffer;
+  onBackToOpportunities: () => void;
+  onGoToMyOffers: () => void;
+}
+
+export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
+  opportunity,
+  existingOffer,
+  onCreateOffer,
+  onBackToOpportunities,
+  onGoToMyOffers,
+}) => {
+  const isSeller = opportunity.direction === 'seller';
+  const [stage, setStage] = useState<JourneyStage>('details');
+  const [copiedShare, setCopiedShare] = useState(false);
+
+  // Preserved form state across back navigation
+  const [sourcingMethod, setSourcingMethod] = useState<SourcingMethod>(
+    isSeller ? 'I have a potential seller' : 'I already have a matching vehicle'
+  );
+  const [priceDigits, setPriceDigits] = useState<string>(
+    String(opportunity.budgetAmount)
+  );
+  const [feeInput, setFeeInput] = useState<string>(opportunity.feeDisplay);
+  const [message, setMessage] = useState<string>('');
+  const [errors, setErrors] = useState<{ price?: string; fee?: string }>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedOffer, setSubmittedOffer] = useState<AgentOffer | null>(
+    existingOffer || null
+  );
+
+  const reqRef = opportunity.refCode || opportunity.id.toUpperCase();
+
+  const handleShare = async () => {
+    const shareText = `${opportunity.title} · ${opportunity.budgetDisplay} · ${opportunity.location} (${reqRef})`;
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareText);
+      }
+    } catch {
+      // ignore clipboard restrictions
+    }
+    setCopiedShare(true);
+    setTimeout(() => setCopiedShare(false), 1800);
+  };
+
+  const handleSubmitOffer = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors: { price?: string; fee?: string } = {};
+    const numericPrice = Number(priceDigits.replace(/[^0-9]/g, ''));
+
+    if (!numericPrice || numericPrice <= 0) {
+      nextErrors.price = 'Enter a valid proposed price in ZMW.';
+    }
+    if (!feeInput.trim()) {
+      nextErrors.fee = 'Enter your proposed commission.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    setErrors({});
+    setIsSubmitting(true);
+    setTimeout(() => {
+      const created = onCreateOffer({
+        opportunity,
+        sourcingMethod,
+        proposedPrice: formatZmw(priceDigits),
+        proposedFee: feeInput.trim(),
+        message: message.trim(),
+      });
+      setSubmittedOffer(created);
+      setIsSubmitting(false);
+      setStage('success');
+    }, 350);
+  };
+
+  /* ------------------------------------------------------------------------ */
+  /* STAGE 3: OFFER SUBMISSION SUCCESS                                        */
+  /* ------------------------------------------------------------------------ */
+  if (stage === 'success' && submittedOffer) {
+    return (
+      <section className="max-w-2xl mx-auto space-y-4">
+        <div className="bg-white rounded-[24px] border border-[#E7EAF2] p-6 sm:p-8 space-y-5 shadow-[0_2px_10px_rgba(15,22,51,0.03)]">
+          <div className="w-12 h-12 rounded-full bg-[#66F7C2] text-[#0F1633] flex items-center justify-center">
+            <Check className="w-6 h-6" strokeWidth={2.4} />
+          </div>
+
+          <div>
+            <h1 className="text-[24px] font-semibold text-[#0F1633] tracking-[-0.02em]">
+              Offer Submitted!
+            </h1>
+            <p className="text-[13.5px] text-[#6E758A] mt-1 leading-relaxed">
+              Your offer has been sent to the requester. You can track its progress in My Offers.
+            </p>
+          </div>
+
+          <dl className="rounded-[18px] bg-[#F8F9FC] border border-[#E7EAF2] p-4 space-y-2.5 text-[13px]">
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Request reference</dt>
+              <dd className="font-semibold text-[#0F1633] tabular-nums">{reqRef}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Proposed price</dt>
+              <dd className="font-semibold text-[#0F1633] tabular-nums">
+                {submittedOffer.proposedPrice || formatZmw(priceDigits)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Proposed commission</dt>
+              <dd className="font-semibold text-[#118C5B] tabular-nums">
+                {submittedOffer.proposedFee}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Submission date</dt>
+              <dd className="font-medium text-[#0F1633]">{submittedOffer.submittedAt}</dd>
+            </div>
+          </dl>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onGoToMyOffers}
+              className="flex-1 py-3 px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              View My Offers
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onBackToOpportunities}
+              className="flex-1 py-3 px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-medium cursor-pointer"
+            >
+              Back to Opportunities
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* STAGE 2: OFFER SUBMISSION FLOW                                           */
+  /* ------------------------------------------------------------------------ */
+  if (stage === 'submit') {
+    const formattedPrice = formatZmw(priceDigits);
+
+    return (
+      <section className="max-w-2xl mx-auto space-y-4 pb-6">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setStage('details')}
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Opportunity Details
+          </button>
+          <span className="text-[11.5px] font-semibold text-[#6E758A] tabular-nums">
+            {reqRef}
+          </span>
+        </div>
+
+        {/* Request Context Summary */}
+        <div className="bg-[#121933] text-white rounded-[20px] p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="text-[10.5px] uppercase tracking-[0.06em] text-[#66F7C2] font-semibold">
+              {isSeller ? 'Seller request' : 'Buyer request'} · {opportunity.location}
+            </div>
+            <div className="text-[16px] font-semibold truncate mt-0.5">
+              {opportunity.title}
+            </div>
+          </div>
+          <div className="text-right shrink-0">
+            <div className="text-[16px] font-semibold tabular-nums">
+              {opportunity.budgetDisplay}
+            </div>
+            <div className="text-[11.5px] text-[#66F7C2] tabular-nums">
+              {opportunity.feeDisplay} fee
+            </div>
+          </div>
+        </div>
+
+        {/* Form */}
+        <form
+          onSubmit={handleSubmitOffer}
+          noValidate
+          className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5"
+        >
+          <div>
+            <h1 className="text-[20px] font-semibold text-[#0F1633]">Submit Offer</h1>
+            <p className="text-[12.5px] text-[#6E758A] mt-0.5">
+              Submitting an offer does not consume connection credits.
+            </p>
+          </div>
+
+          {/* A. Vehicle Sourcing Method */}
+          <div className="space-y-2">
+            <label className="block text-[12px] font-semibold text-[#0F1633]">
+              Vehicle sourcing method
+            </label>
+            <div className="space-y-2">
+              {SOURCING_METHODS.map((method) => {
+                const selected = sourcingMethod === method;
+                return (
+                  <button
+                    key={method}
+                    type="button"
+                    onClick={() => setSourcingMethod(method)}
+                    className={`w-full text-left px-4 py-3 rounded-[14px] border text-[13px] font-medium flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-[#0F1633] bg-[#F8F9FC] text-[#0F1633]'
+                        : 'border-[#E7EAF2] bg-white text-[#4C5570] hover:border-[#B8C0D4]'
+                    }`}
+                  >
+                    <span>{method}</span>
+                    <span
+                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        selected
+                          ? 'border-[#0F1633] bg-[#0F1633] text-white'
+                          : 'border-[#CBD1E1]'
+                      }`}
+                    >
+                      {selected && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* B. Proposed Price (ZMW) */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label
+                htmlFor="offer-price-input"
+                className="text-[12px] font-semibold text-[#0F1633]"
+              >
+                Proposed price (ZMW)
+              </label>
+              {formattedPrice && (
+                <span className="text-[12px] font-semibold text-[#118C5B] tabular-nums">
+                  {formattedPrice}
+                </span>
+              )}
+            </div>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-[#6E758A]">
+                ZMW
+              </span>
+              <input
+                id="offer-price-input"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                value={priceDigits}
+                onChange={(e) => {
+                  setPriceDigits(e.target.value);
+                  if (errors.price) setErrors((prev) => ({ ...prev, price: undefined }));
+                }}
+                placeholder="235000"
+                className={`w-full h-11 pl-14 pr-4 rounded-[12px] border text-[14px] font-semibold text-[#0F1633] tabular-nums focus:outline-none ${
+                  errors.price
+                    ? 'border-[#DC2626]'
+                    : 'border-[#DCE0EE] focus:border-[#0F1633]'
+                }`}
+              />
+            </div>
+            {errors.price && (
+              <p className="text-[11.5px] text-[#DC2626] mt-1">{errors.price}</p>
+            )}
+          </div>
+
+          {/* C. Commission */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label
+                htmlFor="offer-fee-input"
+                className="text-[12px] font-semibold text-[#0F1633]"
+              >
+                Commission ({opportunity.termsSummary})
+              </label>
+              <span className="text-[11px] font-medium text-[#6E758A]">
+                {opportunity.negotiableCommission ? 'Negotiable' : 'Fixed terms'}
+              </span>
+            </div>
+            <input
+              id="offer-fee-input"
+              type="text"
+              value={feeInput}
+              readOnly={!opportunity.negotiableCommission}
+              onChange={(e) => {
+                setFeeInput(e.target.value);
+                if (errors.fee) setErrors((prev) => ({ ...prev, fee: undefined }));
+              }}
+              className={`w-full h-11 px-3.5 rounded-[12px] border text-[13.5px] font-semibold text-[#0F1633] tabular-nums focus:outline-none ${
+                !opportunity.negotiableCommission
+                  ? 'bg-[#F3F5F8] border-[#E7EAF2] text-[#6E758A]'
+                  : errors.fee
+                  ? 'border-[#DC2626]'
+                  : 'border-[#DCE0EE] focus:border-[#0F1633]'
+              }`}
+            />
+            {errors.fee && (
+              <p className="text-[11.5px] text-[#DC2626] mt-1">{errors.fee}</p>
+            )}
+          </div>
+
+          {/* D. Additional Message */}
+          <div>
+            <label
+              htmlFor="offer-msg-input"
+              className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
+            >
+              Additional message (optional)
+            </label>
+            <textarea
+              id="offer-msg-input"
+              rows={2}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder={
+                isSeller
+                  ? 'e.g. Ready to schedule buyer viewings in Woodlands this week.'
+                  : 'e.g. 2016 Harrier Elegance, 72k km, ZRA cleared and ready to view.'
+              }
+              className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#DCE0EE] text-[13px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors disabled:opacity-60"
+          >
+            {isSubmitting ? 'Submitting Offer…' : 'Submit Offer'}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* STAGE 1: OPPORTUNITY DETAILS PAGE                                        */
+  /* ------------------------------------------------------------------------ */
+  return (
+    <section className="max-w-2xl mx-auto space-y-4 pb-24 sm:pb-8">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBackToOpportunities}
+            aria-label="Back to Opportunities"
+            className="w-9 h-9 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[#0F1633] flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-[18px] sm:text-[20px] font-semibold text-[#0F1633] truncate">
+              Opportunity Details
+            </h1>
+            <div className="text-[11.5px] font-medium text-[#6E758A] tabular-nums">
+              {reqRef}
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleShare}
+          aria-label="Share opportunity"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[12px] font-medium text-[#0F1633] cursor-pointer shrink-0"
+        >
+          <Share2 className="w-3.5 h-3.5" />
+          <span>{copiedShare ? 'Copied' : 'Share'}</span>
+        </button>
+      </div>
+
+      {/* Opportunity Summary Card (Homepage card language) */}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,22,51,0.03)] space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Car className="w-4 h-4 text-[#0F1633] shrink-0" strokeWidth={1.9} />
+            <h2 className="text-[17px] sm:text-[18px] font-semibold text-[#0F1633] truncate">
+              {opportunity.title}
+            </h2>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-[#E8FAF3] text-[#118C5B] text-[11.5px] font-semibold shrink-0">
+            Active
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 bg-[#F8F9FC] rounded-[16px] p-4">
+          <div>
+            <div className="text-[11px] text-[#6E758A]">
+              {isSeller ? 'Seller asking price' : 'Buyer budget'}
+            </div>
+            <div className="text-[24px] sm:text-[26px] font-semibold text-[#0F1633] tabular-nums mt-0.5">
+              {opportunity.budgetDisplay}
+            </div>
+            <div className="text-[11.5px] font-medium text-[#0F1633]">
+              {opportunity.yearLabel}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-[11px] text-[#6E758A]">Potential commission</div>
+            <div className="text-[24px] sm:text-[26px] font-semibold text-[#118C5B] tabular-nums mt-0.5">
+              {opportunity.feeDisplay}
+            </div>
+            <div className="text-[11.5px] font-medium text-[#0F1633]">
+              {opportunity.termsSummary}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-[#6E758A]">
+          <span className="inline-flex items-center gap-1.5 text-[#0F1633] font-medium">
+            <MapPin className="w-3.5 h-3.5" />
+            {opportunity.area}
+          </span>
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <Clock className="w-3.5 h-3.5" />
+            {opportunity.timeframeDays} days remaining
+          </span>
+          <span className="px-2.5 py-0.5 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[11px] font-semibold uppercase">
+            {opportunity.category}
+          </span>
+        </div>
+      </div>
+
+      {/* Request Details */}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
+        <h3 className="text-[14px] font-semibold text-[#0F1633]">Request Details</h3>
+        <p className="text-[13.5px] text-[#4C5570] leading-relaxed">
+          {opportunity.note}
+        </p>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[#F0F2F7] text-[12.5px]">
+          <div>
+            <span className="text-[#6E758A] block">Transmission</span>
+            <span className="font-medium text-[#0F1633]">
+              {opportunity.specs.transmission}
+            </span>
+          </div>
+          <div>
+            <span className="text-[#6E758A] block">Fuel</span>
+            <span className="font-medium text-[#0F1633]">{opportunity.specs.fuel}</span>
+          </div>
+          <div>
+            <span className="text-[#6E758A] block">Mileage</span>
+            <span className="font-medium text-[#0F1633]">
+              {opportunity.specs.mileage}
+            </span>
+          </div>
+          <div>
+            <span className="text-[#6E758A] block">Colour</span>
+            <span className="font-medium text-[#0F1633]">
+              {opportunity.specs.colour}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Requester Profile (No private contact revealed before connection) */}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-11 h-11 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[14px] font-semibold shrink-0">
+            {(opportunity.requesterName || 'M').slice(0, 1)}
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[14px] font-semibold text-[#0F1633] truncate">
+                {opportunity.requesterName || 'Verified Member'}
+              </span>
+              <span
+                title={opportunity.verificationScope}
+                className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#E8FAF3] text-[#118C5B] shrink-0"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2.2} />
+              </span>
+            </div>
+            <div className="text-[12px] text-[#6E758A] truncate">
+              {opportunity.location} · {opportunity.memberSince || 'Member since 2025'}
+            </div>
+          </div>
+        </div>
+
+        <div className="text-right shrink-0">
+          <span className="px-3 py-1 rounded-full bg-[#F3F5F8] text-[#0F1633] text-[11px] font-semibold">
+            {isSeller ? 'Seller' : 'Buyer'}
+          </span>
+          <div className="text-[10.5px] text-[#8E95A8] mt-1 inline-flex items-center gap-1 justify-end w-full">
+            <Lock className="w-3 h-3" />
+            Contact locked
+          </div>
+        </div>
+      </div>
+
+      {/* Opportunity Activity */}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12.5px]">
+        <div>
+          <span className="text-[#6E758A] block">Posted</span>
+          <span className="font-semibold text-[#0F1633]">
+            {opportunity.postedDate || `${opportunity.postedHoursAgo}h ago`}
+          </span>
+        </div>
+        <div>
+          <span className="text-[#6E758A] block">Time remaining</span>
+          <span className="font-semibold text-[#0F1633] tabular-nums">
+            {opportunity.timeframeDays} days
+          </span>
+        </div>
+        <div>
+          <span className="text-[#6E758A] block">Offers received</span>
+          <span className="font-semibold text-[#0F1633] tabular-nums">
+            {opportunity.offersCount ?? 1}
+          </span>
+        </div>
+        <div>
+          <span className="text-[#6E758A] block">Status</span>
+          <span className="font-semibold text-[#118C5B]">Active</span>
+        </div>
+      </div>
+
+      {/* Primary Action Sticky Bottom Bar */}
+      <div className="fixed sm:static bottom-16 left-0 right-0 z-30 bg-white/95 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border-t sm:border-t-0 border-[#E7EAF2] px-4 py-3 sm:p-0">
+        {existingOffer ? (
+          <button
+            type="button"
+            onClick={onGoToMyOffers}
+            className="w-full py-3.5 px-6 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#66F7C2]" />
+            Offer already sent ({existingOffer.status}) · View in My Offers
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setStage('submit')}
+            className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[14px] font-semibold shadow-[0_6px_20px_rgba(102,247,194,0.35)] cursor-pointer transition-colors"
+          >
+            Submit an Offer
+          </button>
+        )}
+      </div>
+    </section>
+  );
+};
