@@ -267,6 +267,13 @@ export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
     roles: ['buyer', 'seller', 'agent'],
   },
   {
+    id: 'legal',
+    label: 'Legal & Consents',
+    subtitle: 'Policies, history & admin',
+    group: 'support',
+    roles: ['buyer', 'seller', 'agent'],
+  },
+  {
     id: 'account',
     label: 'Account Management',
     subtitle: 'Data export, deactivate, delete',

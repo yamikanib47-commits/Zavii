@@ -1,14 +1,9 @@
 import React, { useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Clock,
-  ShieldCheck,
-  Upload,
-} from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import { ZaviiLogo } from './ZaviiLogo';
 import { AuthSession, ZambianCity } from '../types/leads';
+import { LegalConsentChecklist } from './legal/LegalDocumentModal';
+import { useLegal } from '../context/LegalContext';
 
 interface AgentOnboardingFlowProps {
   initialStep?: number;
@@ -40,6 +35,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   onGoToLogin,
   onOpenHelp,
 }) => {
+  const { documents, openDocument } = useLegal();
   const [step, setStep] = useState<number>(initialStep);
 
   // Step 1: Create Account (name asked ONCE)
@@ -56,7 +52,13 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   );
   const [password, setPassword] = useState('zavii2026');
   const [showPassword, setShowPassword] = useState(false);
-  const [agreedTerms, setAgreedTerms] = useState(true);
+  // Mandatory registration consent checkboxes MUST start un-preselected
+  const [agreedTerms, setAgreedTerms] = useState(false);
+  const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
+  const [understoodCommission, setUnderstoodCommission] = useState(false);
+  const [step1Error, setStep1Error] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 2: Verify Phone
   const [otp, setOtp] = useState<string[]>(['4', '8', '2', '9', '1', '3']);
@@ -96,9 +98,9 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   const [idUploaded, setIdUploaded] = useState(true);
   const [tradingCertUploaded, setTradingCertUploaded] = useState(false);
 
-  // Step 6: Submit Application checkboxes
-  const [agentAccuracyCheck, setAgentAccuracyCheck] = useState(true);
-  const [agentGuidelinesCheck, setAgentGuidelinesCheck] = useState(true);
+  // Step 6: Submit Application checkboxes (un-preselected)
+  const [agentAccuracyCheck, setAgentAccuracyCheck] = useState(false);
+  const [agentGuidelinesCheck, setAgentGuidelinesCheck] = useState(false);
 
   const formattedPhone = `+260 ${phoneDigits.trim() || '97 123 4567'}`;
 
@@ -145,11 +147,79 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
     profileCompleted: true,
   });
 
-  const handleApplicationSubmit = (e: React.FormEvent) => {
+  const handleApplicationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pendingSession = buildSession('pending');
-    onApplicationSubmitted(pendingSession);
-    setStep(7);
+    setSubmitError(null);
+    if (
+      !agreedTerms ||
+      !acknowledgedPrivacy ||
+      !understoodCommission ||
+      !agentAccuracyCheck ||
+      !agentGuidelinesCheck
+    ) {
+      setSubmitError(
+        'Please confirm all legal agreements and agent accuracy declarations before submitting.'
+      );
+      return;
+    }
+
+    const termsVer =
+      documents.find((d) => d.id === 'terms')?.activeVersion || '1.0';
+    const privacyVer =
+      documents.find((d) => d.id === 'privacy')?.activeVersion || '1.0';
+    const commissionVer =
+      documents.find((d) => d.id === 'commission')?.activeVersion || '1.0';
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: fullName.trim() || 'Chanda Mwansa',
+          phone: formattedPhone,
+          city,
+          role: 'agent',
+          consents: [
+            {
+              documentId: 'terms',
+              version: termsVer,
+              accepted: agreedTerms,
+              statement: "I have read and agree to Zavii's Terms & Conditions.",
+            },
+            {
+              documentId: 'privacy',
+              version: privacyVer,
+              accepted: acknowledgedPrivacy,
+              statement:
+                "I acknowledge Zavii's Privacy Policy and understand how my information is used.",
+            },
+            {
+              documentId: 'commission',
+              version: commissionVer,
+              accepted: understoodCommission,
+              statement:
+                "I understand Zavii's Commission Policy and the responsibilities associated with offers and connections.",
+            },
+          ],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSubmitError(
+          data.error || 'Could not record consent for registration. Please review and try again.'
+        );
+        return;
+      }
+
+      const pendingSession = buildSession('pending');
+      onApplicationSubmitted(pendingSession);
+      setStep(7);
+    } catch {
+      setSubmitError('Network error submitting application. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const totalSegments = 6;
@@ -249,6 +319,13 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (!agreedTerms || !acknowledgedPrivacy || !understoodCommission) {
+                    setStep1Error(
+                      'Please review and check all three legal consent boxes before continuing.'
+                    );
+                    return;
+                  }
+                  setStep1Error(null);
                   setStep(2);
                 }}
                 className="mt-5 space-y-3.5"
@@ -329,18 +406,86 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   </div>
                 </div>
 
-                <label className="flex items-center gap-2.5 pt-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={agreedTerms}
-                    onChange={(e) => setAgreedTerms(e.target.checked)}
-                    required
-                    className="w-4 h-4 rounded accent-[#0F1633] cursor-pointer"
-                  />
-                  <span className="text-[11.5px] text-[#6E758A]">
-                    I agree to the Terms of Service and Privacy Policy.
-                  </span>
-                </label>
+                <LegalConsentChecklist
+                  heading="Legal Terms &amp; Consents"
+                  showQuickLinks
+                  onOpenDoc={openDocument}
+                  items={[
+                    {
+                      id: 'reg-terms',
+                      checked: agreedTerms,
+                      onChange: (val) => {
+                        setAgreedTerms(val);
+                        if (step1Error) setStep1Error(null);
+                      },
+                      label: (
+                        <>
+                          I have read and agree to Zavii&apos;s{' '}
+                          <button
+                            type="button"
+                            onClick={() => openDocument('terms')}
+                            className="font-semibold text-[#0F1633] underline cursor-pointer"
+                          >
+                            Terms &amp; Conditions
+                          </button>
+                          .
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'reg-privacy',
+                      checked: acknowledgedPrivacy,
+                      onChange: (val) => {
+                        setAcknowledgedPrivacy(val);
+                        if (step1Error) setStep1Error(null);
+                      },
+                      label: (
+                        <>
+                          I acknowledge Zavii&apos;s{' '}
+                          <button
+                            type="button"
+                            onClick={() => openDocument('privacy')}
+                            className="font-semibold text-[#0F1633] underline cursor-pointer"
+                          >
+                            Privacy Policy
+                          </button>{' '}
+                          and understand how my information is used.
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'reg-commission',
+                      checked: understoodCommission,
+                      onChange: (val) => {
+                        setUnderstoodCommission(val);
+                        if (step1Error) setStep1Error(null);
+                      },
+                      label: (
+                        <>
+                          I understand Zavii&apos;s{' '}
+                          <button
+                            type="button"
+                            onClick={() => openDocument('commission')}
+                            className="font-semibold text-[#0F1633] underline cursor-pointer"
+                          >
+                            Commission Policy
+                          </button>{' '}
+                          and the responsibilities associated with offers and connections.
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+
+                {step1Error && (
+                  <div
+                    role="alert"
+                    className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{step1Error}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -921,17 +1066,53 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                       className="w-4 h-4 mt-0.5 rounded accent-[#0F1633] cursor-pointer"
                     />
                     <span className="text-[11.5px] text-[#6E758A] leading-snug">
-                      I agree to the Agent Terms and Community Guidelines.
+                      I agree to Zavii&apos;s{' '}
+                      <button
+                        type="button"
+                        onClick={() => openDocument('user-agreement')}
+                        className="font-semibold text-[#0F1633] underline cursor-pointer"
+                      >
+                        User Agreement
+                      </button>{' '}
+                      and{' '}
+                      <button
+                        type="button"
+                        onClick={() => openDocument('acceptable-use')}
+                        className="font-semibold text-[#0F1633] underline cursor-pointer"
+                      >
+                        Acceptable Use Policy
+                      </button>
+                      .
                     </span>
                   </label>
                 </div>
 
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-60 text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  Submit agent application
-                  <ArrowRight className="w-4 h-4" />
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Submitting application...
+                    </>
+                  ) : (
+                    <>
+                      Submit agent application
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
 
                 <div className="text-center">

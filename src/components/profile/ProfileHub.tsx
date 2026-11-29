@@ -12,6 +12,7 @@ import {
   LifeBuoy,
   Lock,
   Phone,
+  Scale,
   Search,
   Settings,
   ShieldCheck,
@@ -50,6 +51,8 @@ import {
   NotificationsSection,
   SecurityPrivacySection,
 } from './ProfileSectionsAccount';
+import { LegalCentreSection } from '../legal/LegalCentreSection';
+import { useLegal } from '../../context/LegalContext';
 
 interface ProfileHubProps {
   session: AuthSession;
@@ -70,6 +73,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   onSwitchToAgent,
   onLogout,
 }) => {
+  const { documents, openDocument, setDocuments, refreshLegalStatus } = useLegal();
   const [profile, setProfile] = useState<ProfileStateData>(() =>
     createInitialProfileState(session)
   );
@@ -148,6 +152,8 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
         return <Lock className={cls} strokeWidth={1.8} />;
       case 'help':
         return <HelpCircle className={cls} strokeWidth={1.8} />;
+      case 'legal':
+        return <Scale className={cls} strokeWidth={1.8} />;
       case 'account':
         return <User className={cls} strokeWidth={1.8} />;
     }
@@ -313,6 +319,16 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
         );
       case 'help':
         return <HelpSupportSection onFeedback={showToast} />;
+      case 'legal':
+        return (
+          <LegalCentreSection
+            session={session}
+            documents={documents}
+            onOpenDoc={openDocument}
+            onDocumentsUpdated={setDocuments}
+            onStatusRefreshRequested={() => refreshLegalStatus(session)}
+          />
+        );
       case 'account':
         return (
           <AccountManagementSection

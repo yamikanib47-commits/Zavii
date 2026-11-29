@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  ArrowRight,
   Car,
   Check,
   CheckCircle2,
@@ -16,6 +15,10 @@ import {
   OpportunityRequest,
   SourcingMethod,
 } from '../../types/leads';
+import {
+  ActionSuccessCard,
+  useActionFeedback,
+} from '../feedback/ActionFeedback';
 
 type JourneyStage = 'details' | 'submit' | 'success';
 
@@ -43,6 +46,7 @@ interface OpportunityJourneyProps {
   }) => AgentOffer;
   onBackToOpportunities: () => void;
   onGoToMyOffers: () => void;
+  onRequireAuthForOffer?: () => void;
 }
 
 export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
@@ -51,10 +55,12 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   onCreateOffer,
   onBackToOpportunities,
   onGoToMyOffers,
+  onRequireAuthForOffer,
 }) => {
   const isSeller = opportunity.direction === 'seller';
   const [stage, setStage] = useState<JourneyStage>('details');
   const [copiedShare, setCopiedShare] = useState(false);
+  const { requestConfirmation, closeAll } = useActionFeedback();
 
   // Preserved form state across back navigation
   const [sourcingMethod, setSourcingMethod] = useState<SourcingMethod>(
@@ -66,7 +72,6 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   const [feeInput, setFeeInput] = useState<string>(opportunity.feeDisplay);
   const [message, setMessage] = useState<string>('');
   const [errors, setErrors] = useState<{ price?: string; fee?: string }>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedOffer, setSubmittedOffer] = useState<AgentOffer | null>(
     existingOffer || null
   );
@@ -103,82 +108,98 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
     }
 
     setErrors({});
-    setIsSubmitting(true);
-    setTimeout(() => {
-      const created = onCreateOffer({
-        opportunity,
-        sourcingMethod,
-        proposedPrice: formatZmw(priceDigits),
-        proposedFee: feeInput.trim(),
-        message: message.trim(),
-      });
-      setSubmittedOffer(created);
-      setIsSubmitting(false);
-      setStage('success');
-    }, 350);
+    const formattedPrice = formatZmw(priceDigits);
+    const trimmedFee = feeInput.trim();
+
+    requestConfirmation({
+      kind: 'submit-offer',
+      title: 'Submit your offer?',
+      description: `You're about to send an offer for this ${opportunity.title.replace(/ wanted| — Sell request/i, '')} request.`,
+      details: [
+        { label: 'Proposed price', value: formattedPrice },
+        { label: 'Commission', value: trimmedFee, highlight: true },
+        { label: 'Sourcing', value: sourcingMethod },
+        { label: 'Credits used', value: 'None (free to submit)' },
+      ],
+      primaryLabel: 'Confirm & Submit',
+      secondaryLabel: 'Go Back',
+      onConfirm: async () => {
+        await new Promise((r) => setTimeout(r, 320));
+        const created = onCreateOffer({
+          opportunity,
+          sourcingMethod,
+          proposedPrice: formattedPrice,
+          proposedFee: trimmedFee,
+          message: message.trim(),
+        });
+        setSubmittedOffer(created);
+        setStage('success');
+        return {
+          status: 'success',
+          success: {
+            kind: 'submit-offer',
+            title: 'Offer submitted successfully!',
+            heroValue: formattedPrice,
+            subtitle:
+              'Your offer has been sent to the requester. You can track its progress under My Offers.',
+            summaryLabel: 'Vehicle request',
+            summaryTitle: opportunity.title,
+            summarySubtitle: `${reqRef} · ${opportunity.location}`,
+            details: [
+              { label: 'Proposed price', value: formattedPrice },
+              { label: 'Commission', value: trimmedFee, highlight: true },
+              { label: 'Submitted', value: created.submittedAt },
+            ],
+            primaryLabel: 'View My Offers',
+            onPrimary: () => {
+              closeAll();
+              onGoToMyOffers();
+            },
+            secondaryLabel: 'Back to Opportunities',
+            onSecondary: () => {
+              closeAll();
+              onBackToOpportunities();
+            },
+          },
+        };
+      },
+    });
   };
 
   /* ------------------------------------------------------------------------ */
-  /* STAGE 3: OFFER SUBMISSION SUCCESS                                        */
+  /* STAGE 3: OFFER SUBMISSION SUCCESS (Dedicated confirmation screen fallback) */
   /* ------------------------------------------------------------------------ */
   if (stage === 'success' && submittedOffer) {
     return (
-      <section className="max-w-2xl mx-auto space-y-4">
-        <div className="bg-white rounded-[24px] border border-[#E7EAF2] p-6 sm:p-8 space-y-5 shadow-[0_2px_10px_rgba(15,22,51,0.03)]">
-          <div className="w-12 h-12 rounded-full bg-[#66F7C2] text-[#0F1633] flex items-center justify-center">
-            <Check className="w-6 h-6" strokeWidth={2.4} />
-          </div>
-
-          <div>
-            <h1 className="text-[24px] font-semibold text-[#0F1633] tracking-[-0.02em]">
-              Offer Submitted!
-            </h1>
-            <p className="text-[13.5px] text-[#6E758A] mt-1 leading-relaxed">
-              Your offer has been sent to the requester. You can track its progress in My Offers.
-            </p>
-          </div>
-
-          <dl className="rounded-[18px] bg-[#F8F9FC] border border-[#E7EAF2] p-4 space-y-2.5 text-[13px]">
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Request reference</dt>
-              <dd className="font-semibold text-[#0F1633] tabular-nums">{reqRef}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Proposed price</dt>
-              <dd className="font-semibold text-[#0F1633] tabular-nums">
-                {submittedOffer.proposedPrice || formatZmw(priceDigits)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Proposed commission</dt>
-              <dd className="font-semibold text-[#118C5B] tabular-nums">
-                {submittedOffer.proposedFee}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Submission date</dt>
-              <dd className="font-medium text-[#0F1633]">{submittedOffer.submittedAt}</dd>
-            </div>
-          </dl>
-
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onGoToMyOffers}
-              className="flex-1 py-3 px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              View My Offers
-              <ArrowRight className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onBackToOpportunities}
-              className="flex-1 py-3 px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-medium cursor-pointer"
-            >
-              Back to Opportunities
-            </button>
-          </div>
-        </div>
+      <section className="max-w-[420px] mx-auto py-2">
+        <ActionSuccessCard
+          config={{
+            kind: 'submit-offer',
+            title: 'Offer submitted successfully!',
+            heroValue: submittedOffer.proposedPrice || formatZmw(priceDigits),
+            subtitle:
+              'Your offer has been sent to the requester. You can track its progress under My Offers.',
+            summaryLabel: 'Vehicle request',
+            summaryTitle: opportunity.title,
+            summarySubtitle: `${reqRef} · ${opportunity.location}`,
+            details: [
+              {
+                label: 'Proposed price',
+                value: submittedOffer.proposedPrice || formatZmw(priceDigits),
+              },
+              {
+                label: 'Commission',
+                value: submittedOffer.proposedFee,
+                highlight: true,
+              },
+              { label: 'Submitted', value: submittedOffer.submittedAt },
+            ],
+            primaryLabel: 'View My Offers',
+            onPrimary: onGoToMyOffers,
+            secondaryLabel: 'Back to Opportunities',
+            onSecondary: onBackToOpportunities,
+          }}
+        />
       </section>
     );
   }
@@ -375,10 +396,9 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
 
           <button
             type="submit"
-            disabled={isSubmitting}
-            className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors disabled:opacity-60"
+            className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
           >
-            {isSubmitting ? 'Submitting Offer…' : 'Submit Offer'}
+            Submit Offer
           </button>
         </form>
       </section>
@@ -582,7 +602,13 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         ) : (
           <button
             type="button"
-            onClick={() => setStage('submit')}
+            onClick={() => {
+              if (onRequireAuthForOffer) {
+                onRequireAuthForOffer();
+                return;
+              }
+              setStage('submit');
+            }}
             className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[14px] font-semibold shadow-[0_6px_20px_rgba(102,247,194,0.35)] cursor-pointer transition-colors"
           >
             Submit an Offer

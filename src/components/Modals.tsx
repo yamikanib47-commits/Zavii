@@ -7,6 +7,7 @@ import {
   ZambianCity,
 } from '../types/leads';
 import { ZAMBIAN_CITIES } from '../data/leads';
+import { useActionFeedback } from './feedback/ActionFeedback';
 
 interface ModalShellProps {
   title: string;
@@ -180,15 +181,43 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
       : ''
   );
   const [proposedFee, setProposedFee] = useState(opportunity.feeDisplay);
+  const { requestConfirmation, closeAll } = useActionFeedback();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmitOffer(
-      opportunity,
-      proposalText.trim() || `${opportunity.title} — verified sourcing match`,
-      proposedFee.trim() || opportunity.feeDisplay
-    );
-    onClose();
+    const note = proposalText.trim() || `${opportunity.title} — verified sourcing match`;
+    const fee = proposedFee.trim() || opportunity.feeDisplay;
+    requestConfirmation({
+      kind: 'submit-offer',
+      title: 'Submit your offer?',
+      description: `You're about to send an offer for this ${opportunity.title} request.`,
+      details: [
+        { label: 'Proposed vehicle / plan', value: note },
+        { label: 'Commission', value: fee, highlight: true },
+        { label: 'Location', value: opportunity.location },
+      ],
+      primaryLabel: 'Confirm & Submit',
+      secondaryLabel: 'Go Back',
+      onConfirm: async () => {
+        await new Promise((r) => setTimeout(r, 300));
+        onSubmitOffer(opportunity, note, fee);
+        onClose();
+        return {
+          status: 'success',
+          success: {
+            kind: 'submit-offer',
+            title: 'Offer submitted successfully!',
+            heroValue: opportunity.budgetDisplay,
+            subtitle: 'Your offer has been sent to the requester.',
+            summaryLabel: 'Vehicle request',
+            summaryTitle: opportunity.title,
+            summarySubtitle: `${opportunity.location} · ${fee} commission`,
+            primaryLabel: 'Done',
+            onPrimary: closeAll,
+          },
+        };
+      },
+    });
   };
 
   return (
@@ -322,48 +351,85 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
 /* -------------------------------------------------------------------------- */
 /* ZAVII Pro Modal                                                            */
 /* -------------------------------------------------------------------------- */
-export const ZaviiProModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <ModalShell title="ZAVII Pro" onClose={onClose}>
-    <div className="space-y-4">
-      <div className="bg-[#66F7C2] rounded-2xl p-5 flex items-center gap-4">
-        <div className="w-11 h-11 rounded-full bg-white flex items-center justify-center shrink-0">
-          <Gem className="w-5 h-5 text-[#0F1633]" />
-        </div>
-        <div>
-          <div className="text-[16px] font-semibold text-[#0F1633]">
-            Early access to verified requests
+export const ZaviiProModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { requestConfirmation, closeAll } = useActionFeedback();
+
+  return (
+    <ModalShell title="ZAVII Pro" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="bg-[#66F7C2] rounded-2xl p-5 flex items-center gap-4">
+          <div className="w-11 h-11 rounded-full bg-white flex items-center justify-center shrink-0">
+            <Gem className="w-5 h-5 text-[#0F1633]" />
           </div>
-          <div className="text-[13px] text-[#0F1633]/80">
-            Receive priority notifications across Lusaka &amp; Copperbelt.
+          <div>
+            <div className="text-[16px] font-semibold text-[#0F1633]">
+              Early access to verified requests
+            </div>
+            <div className="text-[13px] text-[#0F1633]/80">
+              Receive priority notifications across Lusaka &amp; Copperbelt.
+            </div>
           </div>
         </div>
+
+        <ul className="space-y-2.5 text-[13.5px] text-[#0F1633]">
+          <li className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-[#0F1633] shrink-0" />
+            20 monthly connection credits included
+          </li>
+          <li className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-[#0F1633] shrink-0" />
+            Instant WhatsApp &amp; SMS alerts for matching vehicles
+          </li>
+          <li className="flex items-center gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-[#0F1633] shrink-0" />
+            Verified agent badge on submitted offers
+          </li>
+        </ul>
+
+        <button
+          type="button"
+          onClick={() =>
+            requestConfirmation({
+              kind: 'purchase-membership',
+              title: 'Upgrade to ZAVII Pro?',
+              description:
+                'Unlock early access to verified requests and 20 monthly connection credits.',
+              details: [
+                { label: 'Membership plan', value: 'ZAVII Pro (Monthly)' },
+                { label: 'Amount payable', value: 'K450 / month', highlight: true },
+                { label: 'Monthly credits', value: '20 credits included' },
+              ],
+              primaryLabel: 'Confirm & Upgrade · K450',
+              secondaryLabel: 'Go Back',
+              onConfirm: async () => {
+                await new Promise((r) => setTimeout(r, 340));
+                onClose();
+                return {
+                  status: 'success',
+                  success: {
+                    kind: 'purchase-membership',
+                    title: 'ZAVII Pro activated!',
+                    heroValue: 'K450',
+                    subtitle:
+                      'Your ZAVII Pro membership and 20 connection credits are now active.',
+                    summaryLabel: 'Upgraded membership',
+                    summaryTitle: 'ZAVII Pro Monthly',
+                    summarySubtitle: 'Priority Lusaka & Copperbelt alerts enabled',
+                    primaryLabel: 'Done',
+                    onPrimary: closeAll,
+                  },
+                };
+              },
+            })
+          }
+          className="w-full py-3 rounded-full bg-[#0F1633] text-white text-[13.5px] font-medium hover:bg-[#1B254F] transition-colors cursor-pointer"
+        >
+          Upgrade to ZAVII Pro · K450/mo
+        </button>
       </div>
-
-      <ul className="space-y-2.5 text-[13.5px] text-[#0F1633]">
-        <li className="flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-[#0F1633] shrink-0" />
-          20 monthly connection credits included
-        </li>
-        <li className="flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-[#0F1633] shrink-0" />
-          Instant WhatsApp &amp; SMS alerts for matching vehicles
-        </li>
-        <li className="flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-[#0F1633] shrink-0" />
-          Verified agent badge on submitted offers
-        </li>
-      </ul>
-
-      <button
-        type="button"
-        onClick={onClose}
-        className="w-full py-3 rounded-full bg-[#0F1633] text-white text-[13.5px] font-medium hover:bg-[#1B254F] transition-colors cursor-pointer"
-      >
-        Upgrade to ZAVII Pro · K450/mo
-      </button>
-    </div>
-  </ModalShell>
-);
+    </ModalShell>
+  );
+};
 
 /* -------------------------------------------------------------------------- */
 /* Sign In Modal                                                              */

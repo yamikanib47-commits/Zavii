@@ -46,6 +46,7 @@ import {
   TransactionHistoryView,
   TxStatusBadge,
 } from './TransactionAndLedgerViews';
+import { useActionFeedback } from '../feedback/ActionFeedback';
 
 type WalletView =
   | 'overview'
@@ -98,6 +99,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   );
   const [ledger, setLedger] = useState<CreditLedgerItem[]>(INITIAL_CREDIT_LEDGER);
   const [selectedTx, setSelectedTx] = useState<WalletTx | null>(null);
+  const { requestConfirmation, closeAll } = useActionFeedback();
 
   const currentPlan =
     plans.find((p) => p.id === subscription.planId) || plans[1];
@@ -237,29 +239,28 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
     }
   };
 
-  const handleRenewNow = () => {
+  const handleRenewNow = (): WalletTx => {
+    const newTx: WalletTx = {
+      id: `wtx-${Date.now()}`,
+      refNumber: `ZAV-TX-${Math.floor(88500 + Math.random() * 900)}`,
+      receiptNumber: `RCT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+      description: `${currentPlan.name} renewed`,
+      type: 'Subscription',
+      dateTime: 'Just now',
+      amountDisplay: currentPlan.priceZmw > 0 ? `-K${currentPlan.priceZmw}` : 'Free',
+      amountZmw: currentPlan.priceZmw,
+      status: 'Successful',
+      paymentMethod: 'MTN Mobile Money',
+      itemDetail: `${currentPlan.name} (${currentPlan.durationLabel})`,
+    };
     setSubscription((prev) => ({
       ...prev,
       status: 'Active',
       nextRenewalDate: '11 Dec 2026',
     }));
-    setTransactions((prev) => [
-      {
-        id: `wtx-${Date.now()}`,
-        refNumber: `ZAV-TX-${Math.floor(88500 + Math.random() * 900)}`,
-        receiptNumber: `RCT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-        description: `${currentPlan.name} renewed`,
-        type: 'Subscription',
-        dateTime: 'Just now',
-        amountDisplay: `-K${currentPlan.priceZmw}`,
-        amountZmw: currentPlan.priceZmw,
-        status: 'Successful',
-        paymentMethod: 'MTN Mobile Money',
-        itemDetail: `${currentPlan.name} (${currentPlan.durationLabel})`,
-      },
-      ...prev,
-    ]);
+    setTransactions((prev) => [newTx, ...prev]);
     showToast(`${currentPlan.name} renewed until 11 Dec 2026.`);
+    return newTx;
   };
 
   const handleOpenTx = (tx: WalletTx) => {
@@ -276,6 +277,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
         credits={credits}
         defaultPhone={session.phone}
         pendingPaymentTx={pendingPaymentTx}
+        darkMode={darkMode}
         onCreatePendingPayment={handleCreatePendingPayment}
         onResolvePendingPayment={handleResolvePendingPayment}
         onContactSupport={onOpenHelp}
@@ -305,6 +307,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
         plans={plans}
         subscription={subscription}
         pendingPlanId={pendingPlanSelection}
+        darkMode={darkMode}
         onChangePlanConfirm={handleChangePlanConfirm}
         onRenewNow={handleRenewNow}
         onCancelConfirm={(reason) => {
@@ -640,7 +643,64 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                 {
                   label: 'Renew Plan',
                   icon: <RefreshCw className="w-[18px] h-[18px]" strokeWidth={1.9} />,
-                  onClick: handleRenewNow,
+                  onClick: () =>
+                    requestConfirmation({
+                      kind: 'purchase-membership',
+                      darkMode,
+                      title: 'Renew your membership?',
+                      description: `Extend your ${currentPlan.name} access for another ${currentPlan.durationLabel}.`,
+                      details: [
+                        { label: 'Membership plan', value: currentPlan.name },
+                        {
+                          label: 'Amount payable',
+                          value:
+                            currentPlan.priceZmw === 0
+                              ? 'Free'
+                              : `K${currentPlan.priceZmw}`,
+                          highlight: true,
+                        },
+                        {
+                          label: 'Daily allowance',
+                          value: `${currentPlan.dailyAllowance} connections/day`,
+                        },
+                        { label: 'Next renewal', value: '11 Dec 2026' },
+                      ],
+                      primaryLabel:
+                        currentPlan.priceZmw === 0
+                          ? 'Confirm Renewal'
+                          : `Confirm & Pay · K${currentPlan.priceZmw}`,
+                      secondaryLabel: 'Go Back',
+                      onConfirm: async () => {
+                        await new Promise((r) => setTimeout(r, 340));
+                        const tx = handleRenewNow();
+                        return {
+                          status: 'success',
+                          success: {
+                            kind: 'purchase-membership',
+                            title: 'Membership renewed!',
+                            heroValue:
+                              currentPlan.priceZmw > 0
+                                ? `K${currentPlan.priceZmw}`
+                                : undefined,
+                            subtitle: `Your ${currentPlan.name} subscription is active until 11 Dec 2026.`,
+                            summaryLabel: 'Paid for membership',
+                            summaryTitle: currentPlan.name,
+                            summarySubtitle: `${tx.refNumber} · ${currentPlan.dailyAllowance} daily connections`,
+                            details: [
+                              { label: 'Status', value: 'Active', highlight: true },
+                              { label: 'Next renewal', value: '11 Dec 2026' },
+                            ],
+                            primaryLabel: 'Done',
+                            onPrimary: closeAll,
+                            secondaryLabel: 'View Receipt',
+                            onSecondary: () => {
+                              closeAll();
+                              handleOpenTx(tx);
+                            },
+                          },
+                        };
+                      },
+                    }),
                 },
                 {
                   label: 'More',

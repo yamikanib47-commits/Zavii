@@ -1,5 +1,15 @@
 export type CarCategory = 'all' | 'sedan' | 'hatchback' | 'suv' | 'pickup' | 'other';
 
+export type DetailedVehicleCategory =
+  | 'SUVs'
+  | 'Saloons'
+  | 'Hatchbacks'
+  | 'Wagons'
+  | 'Pickup Trucks'
+  | 'Vans'
+  | 'Electric'
+  | 'Other';
+
 export type SortOption = 'top-fees' | 'newest' | 'closest';
 
 export type RequestDirection = 'all' | 'buyer' | 'seller';
@@ -19,6 +29,19 @@ export type ZambianCity =
   | 'Livingstone'
   | 'All Zambia';
 
+export type ZambianProvince =
+  | 'All Provinces'
+  | 'Lusaka Province'
+  | 'Copperbelt Province'
+  | 'Central Province'
+  | 'Southern Province'
+  | 'Eastern Province'
+  | 'Northern Province'
+  | 'Luapula Province'
+  | 'North-Western Province'
+  | 'Muchinga Province'
+  | 'Western Province';
+
 export type SourcingMethod =
   | 'I already have a matching vehicle'
   | 'I can source this vehicle'
@@ -30,6 +53,11 @@ export interface OpportunityRequest {
   title: string;
   direction: 'buyer' | 'seller';
   category: Exclude<CarCategory, 'all'>;
+  detailedCategory?: DetailedVehicleCategory;
+  make?: string;
+  yearMin?: number;
+  yearMax?: number;
+  province?: Exclude<ZambianProvince, 'All Provinces'>;
   budgetAmount: number;
   budgetDisplay: string;
   feeAmount: number;
@@ -57,7 +85,21 @@ export interface OpportunityRequest {
   };
 }
 
-export type OfferStatus = 'Pending' | 'Accepted' | 'Declined' | 'Expired';
+export interface OpportunityFilters {
+  requestType: RequestDirection;
+  categories: DetailedVehicleCategory[];
+  makes: string[];
+  priceMin: number | null;
+  priceMax: number | null;
+  yearFrom: number | null;
+  yearTo: number | null;
+  province: ZambianProvince;
+  city: string;
+  maxDistanceKm: number | null;
+  minCommission: number | null;
+}
+
+export type OfferStatus = 'Pending' | 'Accepted' | 'Declined' | 'Expired' | 'Withdrawn';
 
 export interface AgentOffer {
   id: string;
@@ -189,7 +231,7 @@ export interface ConsumerRequest {
   summary: string;
   budgetOrPrice: string;
   location: string;
-  status: 'Active' | 'Offers received' | 'Connected';
+  status: 'Active' | 'Offers received' | 'Connected' | 'Closed';
   createdAt: string;
 }
 
@@ -212,6 +254,7 @@ export type ProfileSectionId =
   | 'notifications'
   | 'security'
   | 'help'
+  | 'legal'
   | 'account';
 
 export type VerificationStatus =

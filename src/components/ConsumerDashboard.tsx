@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
 import {
-  ArrowRight,
   Bell,
   Car,
-  Check,
   FileText,
+  HelpCircle,
   Link2,
   MessageCircle,
   Phone,
   Plus,
   User,
-  X,
 } from 'lucide-react';
 import { ZaviiLogo } from './ZaviiLogo';
 import { UniformRequestCard } from './LeadCard';
@@ -23,6 +21,8 @@ import {
   ConsumerRequest,
 } from '../types/leads';
 import { CONNECTION_MILESTONES } from '../data/leads';
+import { useActionFeedback } from './feedback/ActionFeedback';
+import { useLegal } from '../context/LegalContext';
 
 interface ConsumerDashboardProps {
   session: AuthSession;
@@ -30,7 +30,11 @@ interface ConsumerDashboardProps {
   offers: ConsumerOffer[];
   connections: AgentConnection[];
   onAcceptOffer: (offer: ConsumerOffer) => void;
+  onDeclineOffer: (offerId: string) => void;
+  onCloseRequest: (reqId: string) => void;
   onUpdateMilestone: (connId: string, milestone: ConnectionMilestone) => void;
+  onCompleteTransaction: (connId: string) => void;
+  onCancelConnection: (connId: string) => void;
   onUpdateSession: (patch: Partial<AuthSession>) => void;
   onStartFindCar: () => void;
   onStartSellCar: () => void;
@@ -47,7 +51,11 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   offers,
   connections,
   onAcceptOffer,
+  onDeclineOffer,
+  onCloseRequest,
   onUpdateMilestone,
+  onCompleteTransaction,
+  onCancelConnection,
   onUpdateSession,
   onStartFindCar,
   onStartSellCar,
@@ -57,11 +65,11 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ConsumerTab>('offers');
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [selectedOfferForAgreement, setSelectedOfferForAgreement] =
-    useState<ConsumerOffer | null>(null);
   const [seenOfferIds, setSeenOfferIds] = useState<string[]>([]);
   const [seenConnectionIds, setSeenConnectionIds] = useState<string[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
+  const { openOfferAgreement, openDocument } = useLegal();
 
   const unreadOffersCount = offers.filter(
     (o) => o.status === 'New' && !seenOfferIds.includes(o.id)
@@ -158,14 +166,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenHelp}
-              className="hidden md:inline-block text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer mr-1"
-            >
-              Need a hand?
-            </button>
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onStartFindCar}
@@ -240,6 +241,17 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               )}
             </div>
 
+            {/* Help Icon right next to Bell */}
+            <button
+              type="button"
+              onClick={onOpenHelp}
+              aria-label="Need a hand? Open help"
+              title="Need a hand?"
+              className="hidden sm:flex w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] items-center justify-center cursor-pointer transition-colors shrink-0"
+            >
+              <HelpCircle className="w-[17px] h-[17px]" strokeWidth={1.9} />
+            </button>
+
             {/* Web User Icon + Name */}
             <button
               type="button"
@@ -298,31 +310,80 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             </div>
 
             <div className="space-y-3.5">
-              {requests.map((req) => (
-                <UniformRequestCard
-                  key={req.id}
-                  title={req.title}
-                  badgeText={req.status}
-                  badgeHighlight
-                  leftPrimary={req.budgetOrPrice}
-                  leftLabel={req.direction === 'seller' ? 'Asking price' : 'Buyer budget'}
-                  leftSecondary={req.location}
-                  centerValue={req.createdAt}
-                  centerLabel="Posted"
-                  rightPrimary={String(
-                    offers.filter((o) => o.requestId === req.id).length || offers.length
-                  )}
-                  rightLabel="Offers"
-                  rightSecondary={req.direction === 'seller' ? 'Sell My Car' : 'Find a Car'}
-                  verified
-                  verifiedLabel="Verified"
-                  footerBold={req.location}
-                  footerMuted={req.direction === 'seller' ? 'Seller request' : 'Buyer request'}
-                  ctaLabel="View offers"
-                  ctaHighlight
-                  onCtaClick={() => setActiveTab('offers')}
-                />
-              ))}
+              {requests.map((req) => {
+                const isClosed = req.status === 'Closed';
+                return (
+                  <UniformRequestCard
+                    key={req.id}
+                    title={req.title}
+                    badgeText={req.status}
+                    badgeHighlight={!isClosed}
+                    leftPrimary={req.budgetOrPrice}
+                    leftLabel={req.direction === 'seller' ? 'Asking price' : 'Buyer budget'}
+                    leftSecondary={req.location}
+                    centerValue={req.createdAt}
+                    centerLabel="Posted"
+                    rightPrimary={String(
+                      offers.filter((o) => o.requestId === req.id).length || offers.length
+                    )}
+                    rightLabel="Offers"
+                    rightSecondary={req.direction === 'seller' ? 'Sell My Car' : 'Find a Car'}
+                    verified
+                    verifiedLabel="Verified"
+                    footerBold={req.location}
+                    footerMuted={req.direction === 'seller' ? 'Seller request' : 'Buyer request'}
+                    secondaryAction={
+                      !isClosed ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            requestConfirmation({
+                              kind: 'close-request',
+                              tone: 'danger',
+                              title: 'Close this vehicle request?',
+                              description: `Closing ${req.title} stops new agent offers from arriving. Existing connections remain accessible.`,
+                              details: [
+                                { label: 'Request', value: req.title },
+                                {
+                                  label: req.direction === 'seller' ? 'Asking price' : 'Budget',
+                                  value: req.budgetOrPrice,
+                                },
+                                { label: 'Location', value: req.location },
+                              ],
+                              primaryLabel: 'Confirm & Close',
+                              secondaryLabel: 'Keep Open',
+                              onConfirm: async () => {
+                                await new Promise((r) => setTimeout(r, 260));
+                                onCloseRequest(req.id);
+                                return {
+                                  status: 'success',
+                                  success: {
+                                    kind: 'close-request',
+                                    title: 'Vehicle request closed',
+                                    subtitle:
+                                      'Agents will no longer submit new offers on this request.',
+                                    summaryLabel: 'Closed request',
+                                    summaryTitle: req.title,
+                                    summarySubtitle: `${req.budgetOrPrice} · ${req.location}`,
+                                    primaryLabel: 'Done',
+                                    onPrimary: closeAll,
+                                  },
+                                };
+                              },
+                            })
+                          }
+                          className="text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer whitespace-nowrap"
+                        >
+                          Close request
+                        </button>
+                      ) : undefined
+                    }
+                    ctaLabel={isClosed ? 'Closed' : 'View offers'}
+                    ctaHighlight={!isClosed}
+                    onCtaClick={isClosed ? undefined : () => setActiveTab('offers')}
+                  />
+                );
+              })}
             </div>
           </section>
         )}
@@ -383,6 +444,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               {offers.map((offer) => {
                 const isCompared = compareIds.includes(offer.id);
                 const isAccepted = offer.status === 'Accepted';
+                const isDeclined = offer.status === 'Declined';
                 return (
                   <UniformRequestCard
                     key={offer.id}
@@ -402,24 +464,130 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                     footerBold={offer.agentName}
                     footerMuted={offer.location}
                     secondaryAction={
-                      <button
-                        type="button"
-                        onClick={() => toggleCompare(offer.id)}
-                        className={`text-[12px] font-medium cursor-pointer whitespace-nowrap ${
-                          isCompared
-                            ? 'text-[#118C5B] font-semibold'
-                            : 'text-[#6E758A] hover:text-[#0F1633]'
-                        }`}
-                      >
-                        {isCompared ? '✓ Comparing' : '+ Compare'}
-                      </button>
+                      !isAccepted && !isDeclined ? (
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleCompare(offer.id)}
+                            className={`text-[12px] font-medium cursor-pointer whitespace-nowrap ${
+                              isCompared
+                                ? 'text-[#118C5B] font-semibold'
+                                : 'text-[#6E758A] hover:text-[#0F1633]'
+                            }`}
+                          >
+                            {isCompared ? '✓ Comparing' : '+ Compare'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestConfirmation({
+                                kind: 'decline-offer',
+                                tone: 'danger',
+                                title: 'Decline this offer?',
+                                description: `You're about to decline ${offer.agentName}'s offer for ${offer.title}.`,
+                                details: [
+                                  { label: 'Agent', value: offer.agentName },
+                                  { label: 'Proposed price', value: offer.vehicleOrPlanPrice },
+                                  { label: 'Commission', value: offer.proposedFee },
+                                ],
+                                primaryLabel: 'Confirm & Decline',
+                                secondaryLabel: 'Go Back',
+                                onConfirm: async () => {
+                                  await new Promise((r) => setTimeout(r, 260));
+                                  onDeclineOffer(offer.id);
+                                  return {
+                                    status: 'success',
+                                    success: {
+                                      kind: 'decline-offer',
+                                      title: 'Offer declined',
+                                      subtitle: `${offer.agentName} will be notified that you chose not to proceed.`,
+                                      summaryLabel: 'Declined offer',
+                                      summaryTitle: offer.title,
+                                      summarySubtitle: `${offer.agentName} · ${offer.vehicleOrPlanPrice}`,
+                                      primaryLabel: 'Back to Offers',
+                                      onPrimary: closeAll,
+                                    },
+                                  };
+                                },
+                              })
+                            }
+                            className="text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      ) : undefined
                     }
-                    ctaLabel={isAccepted ? 'Connection' : 'Accept offer'}
-                    ctaHighlight={isAccepted}
-                    onCtaClick={() =>
+                    ctaLabel={
                       isAccepted
-                        ? setActiveTab('connections')
-                        : setSelectedOfferForAgreement(offer)
+                        ? 'Connection'
+                        : isDeclined
+                        ? 'Declined'
+                        : 'Accept offer'
+                    }
+                    ctaHighlight={isAccepted}
+                    onCtaClick={
+                      isDeclined
+                        ? undefined
+                        : () => {
+                            if (isAccepted) {
+                              setActiveTab('connections');
+                              return;
+                            }
+                            openOfferAgreement(
+                              {
+                                offerId: offer.id,
+                                referenceId: offer.requestId.toUpperCase(),
+                                vehicleTitle: offer.title,
+                                requestDetails: offer.summary,
+                                location: offer.location,
+                                proposedPrice: offer.vehicleOrPlanPrice,
+                                agreedCommission: offer.proposedFee,
+                                commissionPayer:
+                                  offer.direction === 'seller' ? 'Seller' : 'Buyer',
+                                commissionPayableWhen:
+                                  offer.terms ||
+                                  'Upon completion of vehicle sale and handover',
+                                requesterName:
+                                  session.fullName ||
+                                  (offer.direction === 'seller'
+                                    ? 'Verified Seller'
+                                    : 'Verified Buyer'),
+                                requesterPhone: session.phone,
+                                agentName: offer.agentName,
+                                agentPhone: offer.agentPhone,
+                                actorRole: 'requester',
+                                direction: offer.direction,
+                              },
+                              () => {
+                                onAcceptOffer(offer);
+                                showSuccess({
+                                  kind: 'accept-offer',
+                                  title: 'Offer accepted & connected!',
+                                  heroValue: offer.vehicleOrPlanPrice,
+                                  subtitle: `Your Offer Acceptance Agreement is recorded and you're now connected with ${offer.agentName}.`,
+                                  summaryLabel: 'Connected agent',
+                                  summaryTitle: offer.agentName,
+                                  summarySubtitle: `${offer.title} · ${offer.location}`,
+                                  details: [
+                                    {
+                                      label: 'Agreed commission',
+                                      value: offer.proposedFee,
+                                      highlight: true,
+                                    },
+                                    { label: 'Phone', value: offer.agentPhone },
+                                  ],
+                                  primaryLabel: 'View Connections',
+                                  onPrimary: () => {
+                                    closeAll();
+                                    setActiveTab('connections');
+                                  },
+                                  secondaryLabel: 'Stay on Offers',
+                                  onSecondary: closeAll,
+                                });
+                              }
+                            );
+                          }
                     }
                   />
                 );
@@ -495,9 +663,10 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                         </a>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <select
                           aria-label="Update progress milestone"
+                          disabled={Boolean(conn.cancelled)}
                           value={conn.milestone}
                           onChange={(e) =>
                             onUpdateMilestone(
@@ -505,7 +674,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                               e.target.value as ConnectionMilestone
                             )
                           }
-                          className="px-3 py-1.5 rounded-full border border-[#DCE0EE] bg-white text-[12px] font-medium text-[#0F1633] focus:outline-none"
+                          className="px-3 py-1.5 rounded-full border border-[#DCE0EE] bg-white text-[12px] font-medium text-[#0F1633] focus:outline-none disabled:opacity-50"
                         >
                           {CONNECTION_MILESTONES.map((m) => (
                             <option key={m} value={m}>
@@ -513,10 +682,105 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                             </option>
                           ))}
                         </select>
+                        {!conn.cancelled && conn.milestone !== 'Completed' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requestConfirmation({
+                                  kind: 'complete-transaction',
+                                  title: 'Mark transaction complete?',
+                                  description: `Confirm that your vehicle transaction with ${conn.partyName} has concluded.`,
+                                  details: [
+                                    { label: 'Connection', value: conn.refCode },
+                                    { label: 'Vehicle', value: conn.title },
+                                    {
+                                      label: 'Commission',
+                                      value: conn.agreedFee,
+                                      highlight: true,
+                                    },
+                                  ],
+                                  primaryLabel: 'Confirm Completed',
+                                  secondaryLabel: 'Go Back',
+                                  onConfirm: async () => {
+                                    await new Promise((r) => setTimeout(r, 280));
+                                    onCompleteTransaction(conn.id);
+                                    return {
+                                      status: 'success',
+                                      success: {
+                                        kind: 'complete-transaction',
+                                        title: 'Transaction marked complete!',
+                                        subtitle: `Your connection with ${conn.partyName} is now marked Completed.`,
+                                        summaryLabel: 'Completed connection',
+                                        summaryTitle: conn.title,
+                                        summarySubtitle: `${conn.refCode} · ${conn.partyName}`,
+                                        primaryLabel: 'Done',
+                                        onPrimary: closeAll,
+                                      },
+                                    };
+                                  },
+                                })
+                              }
+                              className="px-3.5 py-1.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
+                            >
+                              Complete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requestConfirmation({
+                                  kind: 'cancel-connection',
+                                  tone: 'danger',
+                                  title: 'Cancel this connection?',
+                                  description: `Cancelling closes coordination with ${conn.partyName} for ${conn.refCode}.`,
+                                  details: [
+                                    { label: 'Connection', value: conn.refCode },
+                                    { label: 'Agent', value: conn.partyName },
+                                  ],
+                                  primaryLabel: 'Cancel Connection',
+                                  secondaryLabel: 'Keep Active',
+                                  onConfirm: async () => {
+                                    await new Promise((r) => setTimeout(r, 280));
+                                    onCancelConnection(conn.id);
+                                    return {
+                                      status: 'success',
+                                      success: {
+                                        kind: 'cancel-connection',
+                                        title: 'Connection cancelled',
+                                        subtitle: `Coordination for ${conn.refCode} has been closed.`,
+                                        summaryLabel: 'Closed connection',
+                                        summaryTitle: conn.title,
+                                        summarySubtitle: `${conn.refCode} · ${conn.partyName}`,
+                                        primaryLabel: 'Done',
+                                        onPrimary: closeAll,
+                                      },
+                                    };
+                                  },
+                                })
+                              }
+                              className="text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
                         <span className="text-[11px] text-[#6E758A]">
-                          {conn.confirmationState}
+                          {conn.cancelled ? 'Cancelled' : conn.confirmationState}
                         </span>
                       </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F0F2F7] text-[11.5px] text-[#6E758A]">
+                      <span>
+                        Any subsequent changes must be mutually agreed upon by both parties.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openDocument('commission')}
+                        className="font-semibold text-[#118C5B] hover:underline cursor-pointer"
+                      >
+                        Commission Policy
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -535,77 +799,6 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
           />
         )}
       </main>
-
-      {/* Agreement Confirmation Modal when Accepting Offer */}
-      {selectedOfferForAgreement && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0F1633]/45 backdrop-blur-[2px] p-0 sm:p-4"
-          onClick={() => setSelectedOfferForAgreement(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-[440px] bg-white rounded-t-[24px] sm:rounded-[24px] shadow-2xl border border-[#E5E8F0] p-6 space-y-4"
-          >
-            <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#EEF0F6]">
-              <h2 className="text-[16px] font-semibold text-[#0F1633]">
-                Confirm agreement &amp; connect
-              </h2>
-              <button
-                type="button"
-                onClick={() => setSelectedOfferForAgreement(null)}
-                className="w-8 h-8 rounded-full bg-[#F3F5F8] text-[#0F1633] flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="text-[13px] text-[#6E758A] space-y-2">
-              <div className="font-semibold text-[#0F1633]">
-                {selectedOfferForAgreement.agentName} · {selectedOfferForAgreement.title}
-              </div>
-              <div className="rounded-xl bg-[#F8F9FC] p-3 space-y-1 text-[12.5px]">
-                <div className="flex justify-between">
-                  <span>Price / target</span>
-                  <span className="font-semibold text-[#0F1633] tabular-nums">
-                    {selectedOfferForAgreement.vehicleOrPlanPrice}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Agreed commission</span>
-                  <span className="font-semibold text-[#0F1633] tabular-nums">
-                    {selectedOfferForAgreement.proposedFee}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Terms</span>
-                  <span className="font-medium text-[#0F1633]">
-                    {selectedOfferForAgreement.terms}
-                  </span>
-                </div>
-              </div>
-              <p className="text-[12px]">
-                By confirming, ZAVII records this agreement and unlocks direct WhatsApp and phone contact with {selectedOfferForAgreement.agentName}.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                onAcceptOffer(selectedOfferForAgreement);
-                setSelectedOfferForAgreement(null);
-                setActiveTab('connections');
-              }}
-              className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Check className="w-4 h-4" />
-              Agree terms &amp; establish connection
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Mobile Bottom Nav */}
       <nav

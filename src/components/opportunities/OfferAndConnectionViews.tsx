@@ -10,9 +10,7 @@ import {
   MessageCircle,
   Phone,
   ShieldCheck,
-  Sparkles,
   X,
-  XCircle,
 } from 'lucide-react';
 import {
   AgentConnection,
@@ -22,12 +20,18 @@ import {
 } from '../../types/leads';
 import { CONNECTION_MILESTONES } from '../../data/leads';
 import { UniformRequestCard } from '../LeadCard';
+import {
+  ActionSuccessCard,
+  useActionFeedback,
+} from '../feedback/ActionFeedback';
+import { useLegal } from '../../context/LegalContext';
 
 const OFFER_STATUS_FILTERS: ('All' | OfferStatus)[] = [
   'All',
   'Pending',
   'Accepted',
   'Declined',
+  'Withdrawn',
   'Expired',
 ];
 
@@ -36,6 +40,7 @@ const OfferStatusPill: React.FC<{ status: OfferStatus }> = ({ status }) => {
     Pending: 'bg-[#FEF3C7] text-[#B45309]',
     Accepted: 'bg-[#66F7C2] text-[#0F1633]',
     Declined: 'bg-[#FEE2E2] text-[#B91C1C]',
+    Withdrawn: 'bg-[#EEF0F6] text-[#4C5570]',
     Expired: 'bg-[#EEF0F6] text-[#6E758A]',
   };
   return (
@@ -61,73 +66,31 @@ export const ConnectionCreatedScreen: React.FC<ConnectionCreatedProps> = ({
   onViewConnection,
   onBackToOffers,
 }) => (
-  <section className="max-w-2xl mx-auto space-y-4">
-    <div className="bg-white rounded-[24px] border border-[#E7EAF2] p-6 sm:p-8 space-y-5 shadow-[0_8px_24px_rgba(15,22,51,0.06)]">
-      <div className="w-12 h-12 rounded-full bg-[#66F7C2] text-[#0F1633] flex items-center justify-center">
-        <Sparkles className="w-6 h-6" strokeWidth={2} />
-      </div>
-
-      <div>
-        <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#118C5B]">
-          {connection.refCode}
-        </div>
-        <h1 className="text-[24px] sm:text-[26px] font-semibold text-[#0F1633] tracking-[-0.02em] mt-0.5">
-          It&apos;s a Connection!
-        </h1>
-        <p className="text-[13.5px] text-[#6E758A] mt-1 leading-relaxed">
-          Your offer has been accepted. You can now coordinate the next steps with the requester.
-        </p>
-      </div>
-
-      <dl className="rounded-[18px] bg-[#F8F9FC] border border-[#E7EAF2] p-4 space-y-2.5 text-[13px]">
-        <div className="flex justify-between gap-4">
-          <dt className="text-[#6E758A]">Accepted opportunity</dt>
-          <dd className="font-semibold text-[#0F1633] text-right">
-            {connection.title}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-[#6E758A]">Agreed vehicle price</dt>
-          <dd className="font-semibold text-[#0F1633] tabular-nums">
-            {connection.agreedPrice || 'As agreed'}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-[#6E758A]">Agreed commission</dt>
-          <dd className="font-semibold text-[#118C5B] tabular-nums">
-            {connection.agreedFee}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-[#6E758A]">Requester</dt>
-          <dd className="font-medium text-[#0F1633]">
-            {connection.partyName} · {connection.location}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-4">
-          <dt className="text-[#6E758A]">Connection date</dt>
-          <dd className="font-medium text-[#0F1633]">{connection.createdAt}</dd>
-        </div>
-      </dl>
-
-      <div className="flex flex-col sm:flex-row gap-2.5">
-        <button
-          type="button"
-          onClick={() => onViewConnection(connection)}
-          className="flex-1 py-3 px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-        >
-          View Connection
-          <ArrowRight className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onBackToOffers}
-          className="py-3 px-5 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] text-[13px] font-medium cursor-pointer"
-        >
-          Back to My Offers
-        </button>
-      </div>
-    </div>
+  <section className="max-w-[420px] mx-auto py-2">
+    <ActionSuccessCard
+      config={{
+        kind: 'create-connection',
+        title: "It's a Connection!",
+        heroValue: connection.agreedPrice || connection.agreedFee,
+        subtitle:
+          'Your offer has been accepted. You can now coordinate next steps directly.',
+        summaryLabel: 'Connected opportunity',
+        summaryTitle: connection.title,
+        summarySubtitle: `${connection.refCode} · ${connection.partyName} · ${connection.location}`,
+        details: [
+          {
+            label: 'Agreed commission',
+            value: connection.agreedFee,
+            highlight: true,
+          },
+          { label: 'Connection date', value: connection.createdAt },
+        ],
+        primaryLabel: 'View Connection',
+        onPrimary: () => onViewConnection(connection),
+        secondaryLabel: 'Back to My Offers',
+        onSecondary: onBackToOffers,
+      }}
+    />
   </section>
 );
 
@@ -138,6 +101,7 @@ interface MyOffersWorkspaceProps {
   offers: AgentOffer[];
   connections: AgentConnection[];
   onAcceptOfferToConnection: (offer: AgentOffer) => AgentConnection;
+  onWithdrawOffer: (offerId: string) => void;
   onOpenConnectionDetails: (connection: AgentConnection) => void;
   onBackToOpportunities: () => void;
 }
@@ -146,14 +110,16 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   offers,
   connections,
   onAcceptOfferToConnection,
+  onWithdrawOffer,
   onOpenConnectionDetails,
   onBackToOpportunities,
 }) => {
   const [filter, setFilter] = useState<'All' | OfferStatus>('All');
   const [selectedOffer, setSelectedOffer] = useState<AgentOffer | null>(null);
-  const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<AgentOffer | null>(null);
   const [createdConnection, setCreatedConnection] =
     useState<AgentConnection | null>(null);
+  const { requestConfirmation, closeAll } = useActionFeedback();
+  const { openOfferAgreement } = useLegal();
 
   const filteredOffers = useMemo(() => {
     if (filter === 'All') return offers;
@@ -256,16 +222,90 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
           )}
 
           {liveOffer.status === 'Pending' && (
-            <div className="pt-2 border-t border-[#F0F2F7] space-y-2.5">
+            <div className="pt-3 border-t border-[#F0F2F7] space-y-2.5">
               <button
                 type="button"
-                onClick={() => setConfirmAcceptOffer(liveOffer)}
+                onClick={() =>
+                  openOfferAgreement(
+                    {
+                      offerId: liveOffer.id,
+                      referenceId: liveOffer.refCode || liveOffer.id.toUpperCase(),
+                      vehicleTitle: liveOffer.requestTitle,
+                      requestDetails:
+                        liveOffer.sourcingMethod || liveOffer.proposedVehicleOrPlan,
+                      location: liveOffer.location,
+                      proposedPrice: liveOffer.proposedPrice || 'Agreed budget',
+                      agreedCommission: liveOffer.proposedFee,
+                      commissionPayer:
+                        liveOffer.direction === 'seller' ? 'Seller' : 'Buyer',
+                      commissionPayableWhen:
+                        'Upon completion of vehicle sale and handover',
+                      requesterName: liveOffer.requesterName || 'Verified Member',
+                      requesterPhone: liveOffer.requesterPhone,
+                      agentName: 'Mwansa Auto Connect',
+                      actorRole: 'agent',
+                      direction: liveOffer.direction,
+                    },
+                    () => {
+                      const conn = onAcceptOfferToConnection(liveOffer);
+                      setCreatedConnection(conn);
+                    }
+                  )
+                }
                 className="w-full py-3 px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
               >
                 Simulate Requester Acceptance → Create Connection
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  requestConfirmation({
+                    kind: 'withdraw-offer',
+                    tone: 'danger',
+                    title: 'Withdraw your offer?',
+                    description: `You're about to withdraw your offer for ${liveOffer.requestTitle}. The requester will no longer be able to accept it.`,
+                    details: [
+                      {
+                        label: 'Offer reference',
+                        value: liveOffer.refCode || liveOffer.id.toUpperCase(),
+                      },
+                      {
+                        label: 'Proposed price',
+                        value: liveOffer.proposedPrice || 'Agreed budget',
+                      },
+                      { label: 'Credits affected', value: 'None (credits unchanged)' },
+                    ],
+                    primaryLabel: 'Confirm & Withdraw',
+                    secondaryLabel: 'Keep Offer',
+                    onConfirm: async () => {
+                      await new Promise((r) => setTimeout(r, 260));
+                      onWithdrawOffer(liveOffer.id);
+                      return {
+                        status: 'success',
+                        success: {
+                          kind: 'withdraw-offer',
+                          title: 'Offer withdrawn',
+                          subtitle:
+                            'Your offer has been withdrawn and removed from active consideration.',
+                          summaryLabel: 'Withdrawn offer',
+                          summaryTitle: liveOffer.requestTitle,
+                          summarySubtitle: `${liveOffer.refCode || liveOffer.id.toUpperCase()} · ${liveOffer.location}`,
+                          primaryLabel: 'Back to My Offers',
+                          onPrimary: () => {
+                            closeAll();
+                            setSelectedOffer(null);
+                          },
+                        },
+                      };
+                    },
+                  })
+                }
+                className="w-full py-2.5 px-5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[13px] font-semibold cursor-pointer transition-colors"
+              >
+                Withdraw Offer
+              </button>
               <p className="text-[11px] text-[#8E95A8] text-center">
-                Prototype action: confirms offer acceptance and establishes a live Connection.
+                Browsing and submitting offers do not consume connection credits.
               </p>
             </div>
           )}
@@ -281,49 +321,6 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
             </button>
           )}
         </div>
-
-        {/* Confirmation Dialog for Acceptance */}
-        {confirmAcceptOffer && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1633]/45 backdrop-blur-[2px] p-4"
-            onClick={() => setConfirmAcceptOffer(null)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white rounded-[22px] border border-[#E7EAF2] p-6 space-y-4 shadow-2xl"
-            >
-              <h2 className="text-[17px] font-semibold text-[#0F1633]">
-                Confirm Offer Acceptance
-              </h2>
-              <p className="text-[13px] text-[#6E758A] leading-relaxed">
-                This marks <strong>{confirmAcceptOffer.requestTitle}</strong> as Accepted and establishes an accountable Connection with{' '}
-                <strong>{confirmAcceptOffer.requesterName || 'the requester'}</strong>.
-              </p>
-              <div className="flex items-center gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setConfirmAcceptOffer(null)}
-                  className="flex-1 py-2.5 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[12.5px] font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const conn = onAcceptOfferToConnection(confirmAcceptOffer);
-                    setConfirmAcceptOffer(null);
-                    setCreatedConnection(conn);
-                  }}
-                  className="flex-1 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Confirm &amp; Connect
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </section>
     );
   }
@@ -440,10 +437,10 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
   onCancelConnection,
   onBackToOpportunities,
 }) => {
-  const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
-  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [issueNote, setIssueNote] = useState('Schedule delay or unresponsive contact');
+  const { requestConfirmation, closeAll } = useActionFeedback();
+  const { openDocument } = useLegal();
 
   const activeConnection =
     connections.find((c) => c.id === selectedConnectionId) || null;
@@ -536,6 +533,19 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
                 {activeConnection.agreedFee}
               </span>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6E758A]">
+            <span>
+              Any subsequent changes must be mutually agreed upon by both parties.
+            </span>
+            <button
+              type="button"
+              onClick={() => openDocument('commission')}
+              className="font-semibold text-[#118C5B] hover:underline cursor-pointer"
+            >
+              View Commission Policy
+            </button>
           </div>
 
           {/* Contact Participant (Unlocked after connection) */}
@@ -667,7 +677,63 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
               {!isVehicleDone && (
                 <button
                   type="button"
-                  onClick={() => setShowCompleteConfirm(true)}
+                  onClick={() =>
+                    requestConfirmation({
+                      kind: 'complete-transaction',
+                      title: 'Complete this transaction?',
+                      description: `Confirm that the vehicle transaction with ${activeConnection.partyName} has concluded and mark this connection Completed.`,
+                      details: [
+                        { label: 'Vehicle', value: activeConnection.title },
+                        {
+                          label: 'Agreed price',
+                          value: activeConnection.agreedPrice || 'As agreed',
+                        },
+                        {
+                          label: 'Commission',
+                          value: activeConnection.agreedFee,
+                          highlight: true,
+                        },
+                      ],
+                      note: 'Vehicle payments and commissions are settled directly between buyer, seller, and agent.',
+                      primaryLabel: 'Confirm Completed',
+                      secondaryLabel: 'Go Back',
+                      onConfirm: async () => {
+                        await new Promise((r) => setTimeout(r, 280));
+                        onMarkVehicleCompleted(activeConnection.id);
+                        return {
+                          status: 'success',
+                          success: {
+                            kind: 'complete-transaction',
+                            title: 'Transaction marked complete!',
+                            heroValue:
+                              activeConnection.agreedPrice || activeConnection.agreedFee,
+                            subtitle: `Your connection with ${activeConnection.partyName} is now marked Completed.`,
+                            summaryLabel: 'Completed connection',
+                            summaryTitle: activeConnection.title,
+                            summarySubtitle: `${activeConnection.refCode} · ${activeConnection.location}`,
+                            details: [
+                              {
+                                label: 'Agreed commission',
+                                value: activeConnection.agreedFee,
+                                highlight: true,
+                              },
+                              {
+                                label: 'Status',
+                                value: 'Vehicle transaction completed',
+                              },
+                            ],
+                            primaryLabel: 'Back to Connections',
+                            onPrimary: () => {
+                              closeAll();
+                              onSelectConnection(null);
+                            },
+                            secondaryLabel: 'Stay on Details',
+                            onSecondary: closeAll,
+                          },
+                        };
+                      },
+                    })
+                  }
                   className="px-4 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
                 >
                   Mark Vehicle Transaction Completed
@@ -684,7 +750,41 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
               {activeConnection.milestone !== 'Completed' && !isVehicleDone && (
                 <button
                   type="button"
-                  onClick={() => setShowCancelConfirm(true)}
+                  onClick={() =>
+                    requestConfirmation({
+                      kind: 'cancel-connection',
+                      tone: 'danger',
+                      title: 'Cancel this connection?',
+                      description: `Cancelling closes coordination with ${activeConnection.partyName} for ${activeConnection.refCode}.`,
+                      details: [
+                        { label: 'Connection ref', value: activeConnection.refCode },
+                        { label: 'Vehicle', value: activeConnection.title },
+                        { label: 'Credit policy', value: 'Follows platform reversal rules' },
+                      ],
+                      primaryLabel: 'Cancel Connection',
+                      secondaryLabel: 'Keep Active',
+                      onConfirm: async () => {
+                        await new Promise((r) => setTimeout(r, 280));
+                        onCancelConnection(activeConnection.id);
+                        return {
+                          status: 'success',
+                          success: {
+                            kind: 'cancel-connection',
+                            title: 'Connection cancelled',
+                            subtitle: `Coordination for ${activeConnection.refCode} has been closed.`,
+                            summaryLabel: 'Closed connection',
+                            summaryTitle: activeConnection.title,
+                            summarySubtitle: `${activeConnection.refCode} · ${activeConnection.partyName}`,
+                            primaryLabel: 'Back to Connections',
+                            onPrimary: () => {
+                              closeAll();
+                              onSelectConnection(null);
+                            },
+                          },
+                        };
+                      },
+                    })
+                  }
                   className="ml-auto text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
                 >
                   Cancel Connection
@@ -693,91 +793,6 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
             </div>
           )}
         </div>
-
-        {/* Confirm Vehicle Transaction Completed Dialog */}
-        {showCompleteConfirm && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1633]/45 backdrop-blur-[2px] p-4"
-            onClick={() => setShowCompleteConfirm(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white rounded-[22px] border border-[#E7EAF2] p-6 space-y-4 shadow-2xl"
-            >
-              <h2 className="text-[17px] font-semibold text-[#0F1633]">
-                Complete Vehicle Transaction?
-              </h2>
-              <p className="text-[13px] text-[#6E758A]">
-                Confirm that the vehicle sale/purchase with {activeConnection.partyName} has concluded and your connection stage can be set to Completed.
-              </p>
-              <div className="flex gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowCompleteConfirm(false)}
-                  className="flex-1 py-2.5 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[12.5px] font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMarkVehicleCompleted(activeConnection.id);
-                    setShowCompleteConfirm(false);
-                  }}
-                  className="flex-1 py-2.5 rounded-full bg-[#66F7C2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Confirm Completed
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Cancel Connection Confirmation Dialog */}
-        {showCancelConfirm && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1633]/45 backdrop-blur-[2px] p-4"
-            onClick={() => setShowCancelConfirm(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white rounded-[22px] border border-[#E7EAF2] p-6 space-y-4 shadow-2xl"
-            >
-              <div className="flex items-center gap-2 text-[#B91C1C]">
-                <AlertTriangle className="w-5 h-5" />
-                <h2 className="text-[17px] font-semibold text-[#0F1633]">
-                  Cancel Connection?
-                </h2>
-              </div>
-              <p className="text-[13px] text-[#6E758A]">
-                Cancelling closes coordination for {activeConnection.refCode}. Any eligible credit reversal follows platform rules.
-              </p>
-              <div className="flex gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowCancelConfirm(false)}
-                  className="flex-1 py-2.5 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[12.5px] font-medium cursor-pointer"
-                >
-                  Keep Active
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onCancelConnection(activeConnection.id);
-                    setShowCancelConfirm(false);
-                  }}
-                  className="flex-1 py-2.5 rounded-full bg-[#FEE2E2] text-[#B91C1C] text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Cancel Connection
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Report Issue Dialog */}
         {showIssueModal && (

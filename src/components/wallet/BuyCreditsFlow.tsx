@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Check,
-  Clock,
   Coins,
-  LifeBuoy,
   Loader2,
   Smartphone,
-  XCircle,
 } from 'lucide-react';
 import {
   CREDIT_PACKAGES,
@@ -17,6 +12,12 @@ import {
   TxStatus,
   WalletTx,
 } from './walletTypes';
+import {
+  ActionErrorCard,
+  ActionPendingCard,
+  ActionSuccessCard,
+  useActionFeedback,
+} from '../feedback/ActionFeedback';
 
 type BuyStep = 'select' | 'summary' | 'method' | 'processing' | 'result';
 type PaymentResultState = 'success' | 'pending' | 'failed';
@@ -25,6 +26,7 @@ interface BuyCreditsFlowProps {
   credits: number;
   defaultPhone: string;
   pendingPaymentTx: WalletTx | null;
+  darkMode?: boolean;
   onCreatePendingPayment: (pkg: CreditPackage, provider: string, phone: string) => WalletTx;
   onResolvePendingPayment: (
     txId: string,
@@ -45,6 +47,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
   credits,
   defaultPhone,
   pendingPaymentTx,
+  darkMode = false,
   onCreatePendingPayment,
   onResolvePendingPayment,
   onContactSupport,
@@ -62,6 +65,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
   const [failureReason, setFailureReason] = useState<string>(
     'Mobile money confirmation was declined or timed out.'
   );
+  const { requestConfirmation } = useActionFeedback();
 
   const handleStartPay = () => {
     if (pendingPaymentTx) {
@@ -70,10 +74,32 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
       setStep('result');
       return;
     }
-    const created = onCreatePendingPayment(selectedPkg, provider, phone.trim() || defaultPhone);
-    setActiveTx(created);
-    setPendingMinutes(0);
-    setStep('processing');
+
+    const totalCredits = selectedPkg.credits + selectedPkg.promoCredits;
+    const payPhone = phone.trim() || defaultPhone;
+
+    requestConfirmation({
+      kind: 'purchase-credits',
+      darkMode,
+      title: 'Confirm credit purchase?',
+      description: `You're about to initiate a ${provider} payment of K${selectedPkg.priceZmw} for ${totalCredits} connection credits.`,
+      details: [
+        { label: 'Package', value: selectedPkg.label },
+        { label: 'Credits added', value: `${totalCredits} credits`, highlight: true },
+        { label: 'Payment method', value: `${provider} (${payPhone})` },
+        { label: 'Amount payable', value: `K${selectedPkg.priceZmw}` },
+      ],
+      note: 'Credits are only activated once mobile money confirmation succeeds.',
+      primaryLabel: `Confirm & Pay · K${selectedPkg.priceZmw}`,
+      secondaryLabel: 'Go Back',
+      onConfirm: async () => {
+        await new Promise((r) => setTimeout(r, 240));
+        const created = onCreatePendingPayment(selectedPkg, provider, payPhone);
+        setActiveTx(created);
+        setPendingMinutes(0);
+        setStep('processing');
+      },
+    });
   };
 
   const handleResolveOutcome = (outcome: 'success' | 'pending' | 'failed' | 'timeout') => {
@@ -374,139 +400,71 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
         </div>
       )}
 
-      {/* SCREEN 5: PAYMENT RESULT (Success / Pending / Failed) */}
-      {step === 'result' && (
-        <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-6 sm:p-8 space-y-5">
-          {resultState === 'success' && (
-            <>
-              <div className="flex items-center gap-3">
-                <span className="w-11 h-11 rounded-full bg-[#E8FAF3] text-[#118C5B] flex items-center justify-center shrink-0">
-                  <Check className="w-5 h-5" strokeWidth={2.5} />
-                </span>
-                <div>
-                  <h2 className="text-[20px] font-semibold text-[#0F1633]">
-                    Payment confirmed
-                  </h2>
-                  <p className="text-[12.5px] text-[#6E758A]">
-                    +{selectedPkg.credits + selectedPkg.promoCredits} credits added to your ZAVII Wallet.
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-[16px] bg-[#F8F9FC] p-4 space-y-2 text-[13px]">
-                <div className="flex justify-between">
-                  <span className="text-[#6E758A]">Updated balance</span>
-                  <span className="font-semibold text-[#0F1633] tabular-nums">
-                    {credits} credits
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#6E758A]">Transaction reference</span>
-                  <span className="font-medium text-[#0F1633] tabular-nums">
-                    {activeTx?.refNumber}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={onDone}
-                className="px-6 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-medium cursor-pointer"
-              >
-                View Wallet
-              </button>
-            </>
-          )}
-
-          {resultState === 'pending' && (
-            <>
-              <div className="flex items-center gap-3">
-                <span className="w-11 h-11 rounded-full bg-[#FEF3C7] text-[#B45309] flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5" />
-                </span>
-                <div>
-                  <h2 className="text-[20px] font-semibold text-[#0F1633]">
-                    Awaiting provider confirmation
-                  </h2>
-                  <p className="text-[12.5px] text-[#6E758A]">
-                    {pendingMinutes > 0
-                      ? `Still pending after ${pendingMinutes} mins. `
-                      : ''}
-                    Credits have not been activated yet and will appear only once verified.
-                  </p>
-                </div>
-              </div>
-
-              <div className="rounded-[14px] bg-[#FFFBEB] border border-[#FDE68A] p-3.5 text-[12px] text-[#92400E] flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  A payment ({activeTx?.refNumber}) is currently pending. Duplicate purchases are paused until this payment resolves.
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleResolveOutcome('success')}
-                  className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Check Status (Verify now)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleResolveOutcome('failed')}
-                  className="px-4 py-2.5 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] text-[12px] font-medium cursor-pointer"
-                >
-                  Cancel / Mark failed
-                </button>
-                <button
-                  type="button"
-                  onClick={onDone}
-                  className="px-4 py-2.5 rounded-full text-[#6E758A] hover:text-[#0F1633] text-[12px] font-medium cursor-pointer"
-                >
-                  Return to Wallet
-                </button>
-              </div>
-            </>
-          )}
-
-          {resultState === 'failed' && (
-            <>
-              <div className="flex items-center gap-3">
-                <span className="w-11 h-11 rounded-full bg-[#FEE2E2] text-[#B91C1C] flex items-center justify-center shrink-0">
-                  <XCircle className="w-5 h-5" />
-                </span>
-                <div>
-                  <h2 className="text-[20px] font-semibold text-[#0F1633]">
-                    Payment unsuccessful
-                  </h2>
-                  <p className="text-[12.5px] text-[#6E758A]">{failureReason}</p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTx(null);
-                    setStep('method');
-                  }}
-                  className="px-5 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-medium cursor-pointer"
-                >
-                  Retry Payment
-                </button>
-                <button
-                  type="button"
-                  onClick={onContactSupport}
-                  className="px-4 py-2.5 rounded-full bg-[#EEF0F6] hover:bg-[#E1E5F0] text-[#0F1633] text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <LifeBuoy className="w-3.5 h-3.5" />
-                  Contact Support
-                </button>
-              </div>
-            </>
-          )}
+      {/* SCREEN 5: PAYMENT RESULT (Strictly isolated Success / Pending / Failed) */}
+      {step === 'result' && resultState === 'success' && (
+        <div className="max-w-[420px] mx-auto">
+          <ActionSuccessCard
+            darkMode={darkMode}
+            config={{
+              kind: 'purchase-credits',
+              title: 'Payment complete!',
+              heroValue: `K${selectedPkg.priceZmw}`,
+              subtitle: `+${selectedPkg.credits + selectedPkg.promoCredits} connection credits added to your ZAVII Wallet.`,
+              summaryLabel: 'Paid to',
+              summaryTitle: 'ZAVII Platform Credits',
+              summarySubtitle: `${activeTx?.refNumber || 'Verified'} · ${provider}`,
+              details: [
+                {
+                  label: 'Updated balance',
+                  value: `${credits} credits`,
+                  highlight: true,
+                },
+                { label: 'Status', value: 'Confirmed' },
+              ],
+              primaryLabel: 'Done',
+              onPrimary: onDone,
+              secondaryLabel: 'Buy More Credits',
+              onSecondary: () => {
+                setActiveTx(null);
+                setStep('select');
+              },
+            }}
+          />
         </div>
+      )}
+
+      {step === 'result' && resultState === 'pending' && (
+        <ActionPendingCard
+          darkMode={darkMode}
+          title="Awaiting provider confirmation"
+          description={`${
+            pendingMinutes > 0 ? `Still pending after ${pendingMinutes} mins. ` : ''
+          }Credits have not been activated yet and will appear only once verified.`}
+          notice="A payment is currently pending. Duplicate purchases are paused until this payment resolves."
+          reference={activeTx?.refNumber}
+          primaryLabel="Check Status (Verify now)"
+          onPrimary={() => handleResolveOutcome('success')}
+          secondaryLabel="Cancel / Mark failed"
+          onSecondary={() => handleResolveOutcome('failed')}
+          tertiaryLabel="Return to Wallet"
+          onTertiary={onDone}
+        />
+      )}
+
+      {step === 'result' && resultState === 'failed' && (
+        <ActionErrorCard
+          darkMode={darkMode}
+          title="Payment unsuccessful"
+          description={failureReason}
+          reference={activeTx?.refNumber}
+          primaryLabel="Retry Payment"
+          onPrimary={() => {
+            setActiveTx(null);
+            setStep('method');
+          }}
+          secondaryLabel="Contact Support"
+          onSecondary={onContactSupport}
+        />
       )}
     </div>
   );

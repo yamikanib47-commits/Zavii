@@ -11,6 +11,7 @@ import {
   SubscriptionState,
   SubscriptionStatus,
 } from './walletTypes';
+import { useActionFeedback } from '../feedback/ActionFeedback';
 
 const CANCEL_REASONS = [
   'Too expensive',
@@ -222,6 +223,7 @@ interface ManageSubscriptionProps {
   plans: SubscriptionPlan[];
   subscription: SubscriptionState;
   pendingPlanId: SubscriptionPlanId | null;
+  darkMode?: boolean;
   onChangePlanConfirm: (planId: SubscriptionPlanId) => void;
   onRenewNow: () => void;
   onCancelConfirm: (reason: string) => void;
@@ -234,6 +236,7 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
   plans,
   subscription,
   pendingPlanId,
+  darkMode = false,
   onChangePlanConfirm,
   onRenewNow,
   onCancelConfirm,
@@ -253,6 +256,7 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
       (subscription.planId === 'weekly' ? 'biweekly' : 'weekly')
   );
   const [cancelReason, setCancelReason] = useState<string>(CANCEL_REASONS[0]);
+  const { requestConfirmation, closeAll } = useActionFeedback();
 
   const currentPlan =
     plans.find((p) => p.id === subscription.planId) || plans[1];
@@ -339,7 +343,60 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
               subscription.status === 'Expiring Soon') && (
               <button
                 type="button"
-                onClick={onRenewNow}
+                onClick={() =>
+                  requestConfirmation({
+                    kind: 'purchase-membership',
+                    darkMode,
+                    title: 'Renew your membership?',
+                    description: `Renew ${currentPlan.name} and restore full daily connection access immediately.`,
+                    details: [
+                      { label: 'Plan', value: currentPlan.name },
+                      {
+                        label: 'Amount payable',
+                        value:
+                          currentPlan.priceZmw === 0
+                            ? 'Free'
+                            : `K${currentPlan.priceZmw}`,
+                        highlight: true,
+                      },
+                      {
+                        label: 'Daily allowance',
+                        value: `${currentPlan.dailyAllowance} connections/day`,
+                      },
+                    ],
+                    primaryLabel:
+                      currentPlan.priceZmw === 0
+                        ? 'Confirm Renewal'
+                        : `Confirm & Pay · K${currentPlan.priceZmw}`,
+                    secondaryLabel: 'Go Back',
+                    onConfirm: async () => {
+                      await new Promise((r) => setTimeout(r, 320));
+                      onRenewNow();
+                      return {
+                        status: 'success',
+                        success: {
+                          kind: 'purchase-membership',
+                          title: 'Membership renewed!',
+                          heroValue:
+                            currentPlan.priceZmw > 0
+                              ? `K${currentPlan.priceZmw}`
+                              : undefined,
+                          subtitle: `Your ${currentPlan.name} plan is active again.`,
+                          summaryLabel: 'Renewed membership',
+                          summaryTitle: currentPlan.name,
+                          summarySubtitle: `${currentPlan.dailyAllowance} daily connections · Active until 11 Dec 2026`,
+                          primaryLabel: 'Done',
+                          onPrimary: () => {
+                            closeAll();
+                            onBack();
+                          },
+                          secondaryLabel: 'Manage Subscription',
+                          onSecondary: closeAll,
+                        },
+                      };
+                    },
+                  })
+                }
                 className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -442,10 +499,64 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
             <button
               type="button"
               disabled={targetPlanId === subscription.planId}
-              onClick={() => {
-                onChangePlanConfirm(targetPlanId);
-                setScreen('current');
-              }}
+              onClick={() =>
+                requestConfirmation({
+                  kind: 'purchase-membership',
+                  darkMode,
+                  title: `Switch to ${targetPlan.name}?`,
+                  description:
+                    targetPlan.priceZmw > 0
+                      ? `Confirm your ${targetPlan.name} membership purchase and update your billing plan.`
+                      : `Switch your membership to ${targetPlan.name}.`,
+                  details: [
+                    { label: 'New plan', value: targetPlan.name },
+                    {
+                      label: 'Price',
+                      value:
+                        targetPlan.priceZmw === 0
+                          ? 'Free'
+                          : `K${targetPlan.priceZmw} / ${targetPlan.durationLabel}`,
+                      highlight: true,
+                    },
+                    {
+                      label: 'Daily allowance',
+                      value: `${targetPlan.dailyAllowance} connections / day`,
+                    },
+                  ],
+                  primaryLabel:
+                    targetPlan.priceZmw > 0
+                      ? `Confirm & Pay · K${targetPlan.priceZmw}`
+                      : 'Confirm Plan Switch',
+                  secondaryLabel: 'Go Back',
+                  onConfirm: async () => {
+                    await new Promise((r) => setTimeout(r, 340));
+                    onChangePlanConfirm(targetPlanId);
+                    setScreen('current');
+                    return {
+                      status: 'success',
+                      success: {
+                        kind: 'purchase-membership',
+                        title: 'Membership updated!',
+                        heroValue:
+                          targetPlan.priceZmw > 0
+                            ? `K${targetPlan.priceZmw}`
+                            : undefined,
+                        subtitle: `Your account is now on ${targetPlan.name}.`,
+                        summaryLabel: 'Active membership',
+                        summaryTitle: targetPlan.name,
+                        summarySubtitle: `${targetPlan.dailyAllowance} daily connections · ${targetPlan.durationLabel}`,
+                        primaryLabel: 'View Wallet',
+                        onPrimary: () => {
+                          closeAll();
+                          onBack();
+                        },
+                        secondaryLabel: 'Stay on Plan',
+                        onSecondary: closeAll,
+                      },
+                    };
+                  },
+                })
+              }
               className="px-6 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-50 text-[#0F1633] text-[13px] font-semibold cursor-pointer"
             >
               Confirm Plan Change
@@ -505,10 +616,43 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => {
-                onCancelConfirm(cancelReason);
-                setScreen('cancelled');
-              }}
+              onClick={() =>
+                requestConfirmation({
+                  kind: 'purchase-membership',
+                  tone: 'danger',
+                  darkMode,
+                  title: 'Cancel auto-renewal?',
+                  description: `Your ${currentPlan.name} access remains active until ${subscription.nextRenewalDate}, and existing connection credits are untouched.`,
+                  details: [
+                    { label: 'Current plan', value: currentPlan.name },
+                    { label: 'Access until', value: subscription.nextRenewalDate },
+                    { label: 'Reason', value: cancelReason },
+                  ],
+                  primaryLabel: 'Confirm Cancellation',
+                  secondaryLabel: 'Keep Plan',
+                  onConfirm: async () => {
+                    await new Promise((r) => setTimeout(r, 280));
+                    onCancelConfirm(cancelReason);
+                    setScreen('cancelled');
+                    return {
+                      status: 'success',
+                      success: {
+                        kind: 'purchase-membership',
+                        title: 'Auto-renewal cancelled',
+                        subtitle: `Your ${currentPlan.name} stays active until ${subscription.nextRenewalDate}.`,
+                        summaryLabel: 'Membership update',
+                        summaryTitle: currentPlan.name,
+                        summarySubtitle: 'Auto-renewal disabled · Credits preserved',
+                        primaryLabel: 'Return to Wallet',
+                        onPrimary: () => {
+                          closeAll();
+                          onBack();
+                        },
+                      },
+                    };
+                  },
+                })
+              }
               className="px-5 py-2.5 rounded-full bg-[#FEE2E2] hover:bg-[#FECACA] text-[#B91C1C] text-[13px] font-semibold cursor-pointer"
             >
               Confirm Cancellation
@@ -533,10 +677,42 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
-              onClick={() => {
-                onReactivate();
-                setScreen('current');
-              }}
+              onClick={() =>
+                requestConfirmation({
+                  kind: 'purchase-membership',
+                  darkMode,
+                  title: 'Reactivate subscription?',
+                  description: `Turn automatic renewal back on for ${currentPlan.name}.`,
+                  details: [
+                    { label: 'Plan', value: currentPlan.name },
+                    {
+                      label: 'Rate',
+                      value: `K${currentPlan.priceZmw} / ${currentPlan.durationLabel}`,
+                      highlight: true,
+                    },
+                  ],
+                  primaryLabel: 'Confirm Reactivation',
+                  secondaryLabel: 'Go Back',
+                  onConfirm: async () => {
+                    await new Promise((r) => setTimeout(r, 280));
+                    onReactivate();
+                    setScreen('current');
+                    return {
+                      status: 'success',
+                      success: {
+                        kind: 'purchase-membership',
+                        title: 'Subscription reactivated!',
+                        subtitle: `Auto-renewal is back on for ${currentPlan.name}.`,
+                        summaryLabel: 'Active plan',
+                        summaryTitle: currentPlan.name,
+                        summarySubtitle: `Next renewal ${subscription.nextRenewalDate}`,
+                        primaryLabel: 'Done',
+                        onPrimary: closeAll,
+                      },
+                    };
+                  },
+                })
+              }
               className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
             >
               Reactivate Subscription

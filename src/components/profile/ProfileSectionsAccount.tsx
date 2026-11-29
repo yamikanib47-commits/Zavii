@@ -21,6 +21,7 @@ import {
 } from '../../types/leads';
 import { PROFILE_FAQS } from './profileDefaults';
 import { StatusBadge } from './ProfileSectionsPrimary';
+import { useLegal } from '../../context/LegalContext';
 
 const ToggleSwitch: React.FC<{
   checked: boolean;
@@ -499,10 +500,10 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
   onDeleteAccount,
   onFeedback,
 }) => {
-  const [modalMode, setModalMode] = useState<'deactivate' | 'delete' | 'legal' | null>(
+  const { openDocument } = useLegal();
+  const [modalMode, setModalMode] = useState<'deactivate' | 'delete' | null>(
     null
   );
-  const [legalTab, setLegalTab] = useState<'terms' | 'privacy'>('terms');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   const handleDownloadData = () => {
@@ -548,10 +549,7 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setLegalTab('terms');
-                  setModalMode('legal');
-                }}
+                onClick={() => openDocument('terms')}
                 className="text-[12px] font-semibold text-[#0F1633] hover:underline cursor-pointer"
               >
                 Terms
@@ -559,13 +557,18 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
               <span className="text-[#CBD1E1]">·</span>
               <button
                 type="button"
-                onClick={() => {
-                  setLegalTab('privacy');
-                  setModalMode('legal');
-                }}
+                onClick={() => openDocument('privacy')}
                 className="text-[12px] font-semibold text-[#0F1633] hover:underline cursor-pointer"
               >
                 Privacy
+              </button>
+              <span className="text-[#CBD1E1]">·</span>
+              <button
+                type="button"
+                onClick={() => openDocument('commission')}
+                className="text-[12px] font-semibold text-[#0F1633] hover:underline cursor-pointer"
+              >
+                Commission
               </button>
             </div>
           </div>
@@ -735,38 +738,6 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
         </div>
       )}
 
-      {modalMode === 'legal' && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1633]/45 p-4"
-          onClick={() => setModalMode(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[460px] bg-white rounded-[24px] p-6 space-y-4 border border-[#E5E8F0] shadow-2xl"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[#EEF0F6]">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#0F1633]" />
-                <h3 className="text-[16px] font-semibold text-[#0F1633]">
-                  {legalTab === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalMode(null)}
-                className="w-8 h-8 rounded-full bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-[13px] text-[#6E758A] leading-relaxed">
-              {legalTab === 'terms'
-                ? 'ZAVII acts as a structured matchmaking platform connecting vehicle buyers, sellers, and approved agents in Zambia. Parties agree commission terms transparently before establishing a connection.'
-                : 'ZAVII collects only essential personal and vehicle details needed to verify your identity, deliver matched offers, and maintain records of agreed connections. Private phone numbers and verification documents are never exposed publicly.'}
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

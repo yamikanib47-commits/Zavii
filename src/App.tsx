@@ -6,23 +6,24 @@ import {
   Car,
   ChevronLeft,
   FileText,
-  LayoutGrid,
+  Filter,
+  HelpCircle,
   Link2,
-  Pencil,
   User,
   Wallet,
+  X,
 } from 'lucide-react';
 import { ZaviiLogo } from './components/ZaviiLogo';
 import { LeadCard } from './components/LeadCard';
 import { ZaviiProCard } from './components/ZaviiProCard';
 import { CategoryIllustration } from './components/CategoryIllustration';
 import {
-  EditSearchModal,
   HelpModal,
   SignInModal,
   ZaviiProModal,
 } from './components/Modals';
-import { GuestHomepage } from './components/GuestHomepage';
+import { LandingPage } from './components/landing/LandingPage';
+import { LaunchMode, resolveInitialLaunchMode } from './config/launchConfig';
 import { BuyerRequestFlow } from './components/BuyerRequestFlow';
 import { SellerRequestFlow } from './components/SellerRequestFlow';
 import { AgentOnboardingFlow } from './components/AgentOnboardingFlow';
@@ -31,17 +32,18 @@ import { ContextualAuthModal } from './components/ContextualAuthModal';
 import { ProfileHub } from './components/profile/ProfileHub';
 import { WalletWorkspace } from './components/wallet/WalletWorkspace';
 import { OpportunityJourney } from './components/opportunities/OpportunityJourney';
+import { OpportunitiesFilterPage } from './components/opportunities/OpportunitiesFilterPage';
 import {
   ConnectionsWorkspace,
   MyOffersWorkspace,
 } from './components/opportunities/OfferAndConnectionViews';
 import {
+  DEFAULT_OPPORTUNITY_FILTERS,
   INITIAL_CONNECTIONS,
   INITIAL_CONSUMER_OFFERS,
   INITIAL_CONSUMER_REQUESTS,
   INITIAL_OFFERS,
   INITIAL_OPPORTUNITIES,
-  INITIAL_SEARCH_CRITERIA,
   ZAMBIAN_CITIES,
 } from './data/leads';
 import {
@@ -54,17 +56,25 @@ import {
   ConsumerOffer,
   ConsumerRequest,
   ContextualAuthReason,
+  OpportunityFilters,
   OpportunityRequest,
   RequestDirection,
-  SearchCriteria,
   SellerRequestDraft,
   SortOption,
   SourcingMethod,
   WorkspaceTab,
 } from './types/leads';
+import {
+  countActiveFilters,
+  filterOpportunities,
+  formatShortKwacha,
+  getActiveFilterChips,
+} from './utils/opportunityFilters';
+import { LegalProvider } from './context/LegalContext';
 
 type AppView =
   | 'guest-home'
+  | 'browse-opportunities'
   | 'find-car'
   | 'sell-car'
   | 'agent-apply'
@@ -78,19 +88,65 @@ const REQUEST_TYPE_LABELS: Record<RequestDirection, string> = {
 };
 
 export default function App() {
+  const [session, setSession] = useState<AuthSession | null>(null);
+  const [signedInContact, setSignedInContact] = useState<string | null>(null);
+  const [view, setView] = useState<AppView>('guest-home');
+
+  const handleLogout = () => {
+    setSession(null);
+    setSignedInContact(null);
+    setView('guest-home');
+  };
+
+  return (
+    <LegalProvider session={session} onLogout={handleLogout}>
+      <ZaviiWorkspace
+        session={session}
+        setSession={setSession}
+        signedInContact={signedInContact}
+        setSignedInContact={setSignedInContact}
+        view={view}
+        setView={setView}
+        onLogout={handleLogout}
+      />
+    </LegalProvider>
+  );
+}
+
+interface ZaviiWorkspaceProps {
+  session: AuthSession | null;
+  setSession: React.Dispatch<React.SetStateAction<AuthSession | null>>;
+  signedInContact: string | null;
+  setSignedInContact: React.Dispatch<React.SetStateAction<string | null>>;
+  view: AppView;
+  setView: React.Dispatch<React.SetStateAction<AppView>>;
+  onLogout: () => void;
+}
+
+function ZaviiWorkspace({
+  session,
+  setSession,
+  signedInContact,
+  setSignedInContact,
+  view,
+  setView,
+  onLogout,
+}: ZaviiWorkspaceProps) {
   const [opportunities] = useState<OpportunityRequest[]>(INITIAL_OPPORTUNITIES);
   const [offers, setOffers] = useState<AgentOffer[]>(INITIAL_OFFERS);
   const [connections, setConnections] = useState<AgentConnection[]>(INITIAL_CONNECTIONS);
   const [credits, setCredits] = useState<number>(8);
 
-  const [search, setSearch] = useState<SearchCriteria>(INITIAL_SEARCH_CRITERIA);
+  const [filters, setFilters] = useState<OpportunityFilters>(
+    DEFAULT_OPPORTUNITY_FILTERS
+  );
   const [sortBy, setSortBy] = useState<SortOption>('top-fees');
   const [selectedCategory, setSelectedCategory] = useState<CarCategory>('all');
   const [requestAlerts, setRequestAlerts] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('opportunities');
-  const [signedInContact, setSignedInContact] = useState<string | null>(null);
-  const [view, setView] = useState<AppView>('guest-home');
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [launchMode, setLaunchMode] = useState<LaunchMode>(() =>
+    resolveInitialLaunchMode()
+  );
   const [pendingAgentSession, setPendingAgentSession] = useState<AuthSession | null>(null);
   const [agentApplyStartStep, setAgentApplyStartStep] = useState<number>(1);
 
@@ -104,7 +160,7 @@ export default function App() {
   const [consumerConnections, setConsumerConnections] = useState<AgentConnection[]>([]);
 
   // Modal states
-  const [showEditSearch, setShowEditSearch] = useState(false);
+  const [showFiltersPage, setShowFiltersPage] = useState(false);
   const [activeOpportunity, setActiveOpportunity] = useState<OpportunityRequest | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const [showSignInModal, setShowSignInModal] = useState(false);
@@ -267,6 +323,18 @@ export default function App() {
     setConsumerConnections((prev) => [newConnection, ...prev]);
   };
 
+  const handleDeclineConsumerOffer = (offerId: string) => {
+    setConsumerOffers((prev) =>
+      prev.map((o) => (o.id === offerId ? { ...o, status: 'Declined' } : o))
+    );
+  };
+
+  const handleCloseConsumerRequest = (reqId: string) => {
+    setConsumerRequests((prev) =>
+      prev.map((r) => (r.id === reqId ? { ...r, status: 'Closed' } : r))
+    );
+  };
+
   const handleUpdateConsumerMilestone = (
     connId: string,
     milestone: ConnectionMilestone
@@ -280,6 +348,31 @@ export default function App() {
     );
   };
 
+  const handleCompleteConsumerTransaction = (connId: string) => {
+    setConsumerConnections((prev) =>
+      prev.map((c) =>
+        c.id === connId
+          ? {
+              ...c,
+              milestone: 'Completed',
+              vehicleStatus: 'Vehicle transaction completed',
+              confirmationState: 'Mutually confirmed',
+            }
+          : c
+      )
+    );
+  };
+
+  const handleCancelConsumerConnection = (connId: string) => {
+    setConsumerConnections((prev) =>
+      prev.map((c) =>
+        c.id === connId
+          ? { ...c, cancelled: true, vehicleStatus: 'Cancelled' }
+          : c
+      )
+    );
+  };
+
   const handleContextualAuthenticated = (nextSession: AuthSession) => {
     const targetOffer = authPrompt?.targetOffer;
     setSession(nextSession);
@@ -288,7 +381,6 @@ export default function App() {
     if (nextSession.role === 'agent') {
       if (nextSession.agentStatus === 'approved') {
         setSignedInContact(nextSession.businessName || nextSession.fullName);
-        setSearch((prev) => ({ ...prev, location: nextSession.city }));
         setActiveTab('opportunities');
         setView('agent-dashboard');
       } else {
@@ -305,47 +397,64 @@ export default function App() {
     setView('consumer-dashboard');
   };
 
-  const handleLogout = () => {
-    setSession(null);
-    setSignedInContact(null);
-    setView('guest-home');
-  };
+  const handleLogout = onLogout;
 
-  // Filter opportunities by location, vehicle query, budget, and request type (before category tiles)
-  const locationAndTypeFiltered = useMemo(() => {
-    return opportunities.filter((item) => {
-      if (search.location !== 'All Zambia' && item.location !== search.location) {
-        return false;
-      }
-      if (search.requestType !== 'all' && item.direction !== search.requestType) {
-        return false;
-      }
-      if (
-        search.vehicle.trim() &&
-        search.vehicle.toLowerCase() !== 'all cars' &&
-        !item.title.toLowerCase().includes(search.vehicle.trim().toLowerCase())
-      ) {
-        return false;
-      }
-      if (search.budget === 'Up to K120k' && item.budgetAmount > 120000) return false;
-      if (search.budget === 'Up to K200k' && item.budgetAmount > 200000) return false;
-      if (search.budget === 'Up to K350k' && item.budgetAmount > 350000) return false;
-      return true;
-    });
-  }, [opportunities, search]);
+  const activeFilterChips = useMemo(
+    () => getActiveFilterChips(filters),
+    [filters]
+  );
+  const activeFilterCount = useMemo(
+    () => countActiveFilters(filters),
+    [filters]
+  );
+
+  const locationSummary = useMemo(() => {
+    if (filters.city && filters.city !== 'All Cities') return filters.city;
+    if (filters.province !== 'All Provinces') return filters.province;
+    return 'All Zambia';
+  }, [filters.city, filters.province]);
+
+  const vehicleSummary = useMemo(() => {
+    if (filters.makes.length > 0) {
+      return filters.makes.length === 1
+        ? filters.makes[0]
+        : `${filters.makes[0]} +${filters.makes.length - 1}`;
+    }
+    if (filters.categories.length > 0) {
+      return filters.categories.length === 1
+        ? filters.categories[0]
+        : `${filters.categories[0]} +${filters.categories.length - 1}`;
+    }
+    return 'All cars';
+  }, [filters.makes, filters.categories]);
+
+  const budgetSummary = useMemo(() => {
+    if (filters.priceMin !== null && filters.priceMax !== null) {
+      return `${formatShortKwacha(filters.priceMin)}–${formatShortKwacha(filters.priceMax)}`;
+    }
+    if (filters.priceMin !== null) {
+      return `From ${formatShortKwacha(filters.priceMin)}`;
+    }
+    if (filters.priceMax !== null) {
+      return `Up to ${formatShortKwacha(filters.priceMax)}`;
+    }
+    return 'Any budget';
+  }, [filters.priceMin, filters.priceMax]);
 
   const displayedOpportunities = useMemo(() => {
-    const base =
-      selectedCategory === 'all'
-        ? locationAndTypeFiltered
-        : locationAndTypeFiltered.filter((l) => l.category === selectedCategory);
+    const base = filterOpportunities(opportunities, filters, selectedCategory);
 
     return [...base].sort((a, b) => {
       if (sortBy === 'top-fees') return b.feeAmount - a.feeAmount;
       if (sortBy === 'newest') return a.postedHoursAgo - b.postedHoursAgo;
       return a.distanceKm - b.distanceKm;
     });
-  }, [locationAndTypeFiltered, selectedCategory, sortBy]);
+  }, [opportunities, filters, selectedCategory, sortBy]);
+
+  const handleClearAllFilters = () => {
+    setFilters(DEFAULT_OPPORTUNITY_FILTERS);
+    setSelectedCategory('all');
+  };
 
   const submittedRequestIds = useMemo(
     () => new Set(offers.map((o) => o.requestId)),
@@ -387,6 +496,12 @@ export default function App() {
     return newOffer;
   };
 
+  const handleWithdrawAgentOffer = (offerId: string) => {
+    setOffers((prev) =>
+      prev.map((o) => (o.id === offerId ? { ...o, status: 'Withdrawn' } : o))
+    );
+  };
+
   const handleAcceptOfferToConnection = (offer: AgentOffer): AgentConnection => {
     setOffers((prev) =>
       prev.map((o) => (o.id === offer.id ? { ...o, status: 'Accepted' } : o))
@@ -414,15 +529,25 @@ export default function App() {
   };
 
   const handleCycleLocation = () => {
-    const idx = ZAMBIAN_CITIES.indexOf(search.location);
-    const nextCity = ZAMBIAN_CITIES[(idx + 1) % ZAMBIAN_CITIES.length];
-    setSearch((prev) => ({ ...prev, location: nextCity }));
+    const currentCity =
+      filters.city && filters.city !== 'All Cities' ? filters.city : 'All Zambia';
+    const idx = ZAMBIAN_CITIES.indexOf(currentCity as (typeof ZAMBIAN_CITIES)[number]);
+    const nextCity =
+      ZAMBIAN_CITIES[(idx >= 0 ? idx + 1 : 0) % ZAMBIAN_CITIES.length];
+    setFilters((prev) => ({
+      ...prev,
+      province: 'All Provinces',
+      city: nextCity === 'All Zambia' ? 'All Cities' : nextCity,
+    }));
   };
 
   const handleCycleRequestType = () => {
     const order: RequestDirection[] = ['all', 'buyer', 'seller'];
-    const idx = order.indexOf(search.requestType);
-    setSearch((prev) => ({ ...prev, requestType: order[(idx + 1) % order.length] }));
+    const idx = order.indexOf(filters.requestType);
+    setFilters((prev) => ({
+      ...prev,
+      requestType: order[(idx + 1) % order.length],
+    }));
   };
 
   const handleUpdateMilestone = (connId: string, milestone: ConnectionMilestone) => {
@@ -553,37 +678,35 @@ export default function App() {
   if (view === 'guest-home') {
     return (
       <>
-        <GuestHomepage
+        <LandingPage
+          launchMode={launchMode}
+          onChangeLaunchMode={setLaunchMode}
+          opportunities={opportunities}
           onStartFindCar={() => setView('find-car')}
           onStartSellCar={() => setView('sell-car')}
           onStartAgentApply={() => {
             setAgentApplyStartStep(1);
             setView('agent-apply');
           }}
-          onAttemptViewOffers={() => {
-            if (session?.isAuthenticated && session.role !== 'agent') {
-              setView('consumer-dashboard');
-            } else {
-              setAuthPrompt({ reason: 'view-offers' });
-            }
-          }}
-          onAttemptAcceptOffer={(offer) => {
-            if (session?.isAuthenticated && session.role !== 'agent') {
-              handleAcceptConsumerOffer(offer);
-              setView('consumer-dashboard');
-            } else {
-              setAuthPrompt({ reason: 'accept-offer', targetOffer: offer });
-            }
-          }}
-          onAttemptAgentWorkspace={() => {
+          onExploreOpportunities={() => {
             if (session?.isAuthenticated && session.agentStatus === 'approved') {
+              setActiveTab('opportunities');
               setView('agent-dashboard');
             } else {
-              setAuthPrompt({ reason: 'agent-opportunities' });
+              setActiveOpportunity(null);
+              setView('browse-opportunities');
+            }
+          }}
+          onInspectOpportunity={(opp) => {
+            setActiveOpportunity(opp);
+            if (session?.isAuthenticated && session.agentStatus === 'approved') {
+              setActiveTab('opportunities');
+              setView('agent-dashboard');
+            } else {
+              setView('browse-opportunities');
             }
           }}
           onOpenLogin={() => setAuthPrompt({ reason: 'login' })}
-          onOpenHelp={() => setShowHelpModal(true)}
         />
         {sharedModals}
       </>
@@ -636,7 +759,6 @@ export default function App() {
             setSession(approved);
             setPendingAgentSession(null);
             setSignedInContact(approved.businessName || approved.fullName);
-            setSearch((prev) => ({ ...prev, location: approved.city }));
             setActiveTab('opportunities');
             setView('agent-dashboard');
           }}
@@ -658,7 +780,11 @@ export default function App() {
           offers={consumerOffers}
           connections={consumerConnections}
           onAcceptOffer={handleAcceptConsumerOffer}
+          onDeclineOffer={handleDeclineConsumerOffer}
+          onCloseRequest={handleCloseConsumerRequest}
           onUpdateMilestone={handleUpdateConsumerMilestone}
+          onCompleteTransaction={handleCompleteConsumerTransaction}
+          onCancelConnection={handleCancelConsumerConnection}
           onUpdateSession={(patch) => {
             setSession((prev) => (prev ? { ...prev, ...patch } : prev));
           }}
@@ -676,26 +802,256 @@ export default function App() {
     );
   }
 
+  // Public Opportunities Explorer (Live mode pre-registration browsing)
+  if (view === 'browse-opportunities') {
+    return (
+      <div className="min-h-screen bg-[#F3F5F8] text-[#0F1633] flex flex-col">
+        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E7EAF2]">
+          <div className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-6">
+            <div className="flex items-center gap-6 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveOpportunity(null);
+                  setView('guest-home');
+                }}
+                className="cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <ZaviiLogo size="sm" />
+              </button>
+              <nav className="hidden md:flex items-center gap-5 text-[13.5px] font-medium text-[#4C5570]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveOpportunity(null);
+                    setView('guest-home');
+                  }}
+                  className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
+                >
+                  Home
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView('find-car')}
+                  className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
+                >
+                  Find a Car
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView('sell-car')}
+                  className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
+                >
+                  Sell My Car
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentApplyStartStep(1);
+                    setView('agent-apply');
+                  }}
+                  className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
+                >
+                  Become an Agent
+                </button>
+              </nav>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAuthPrompt({ reason: 'login' })}
+                className="px-5 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
+              >
+                Sign in
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8">
+          {activeOpportunity ? (
+            <OpportunityJourney
+              opportunity={activeOpportunity}
+              existingOffer={null}
+              onCreateOffer={handleCreateAgentOffer}
+              onBackToOpportunities={() => setActiveOpportunity(null)}
+              onGoToMyOffers={() => setAuthPrompt({ reason: 'agent-opportunities' })}
+              onRequireAuthForOffer={() => setAuthPrompt({ reason: 'agent-opportunities' })}
+            />
+          ) : (
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setView('guest-home')}
+                    className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#4C5570] hover:text-[#0F1633] mb-2 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    Back to overview
+                  </button>
+                  <h1 className="text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] text-[#0F1633]">
+                    Explore live vehicle opportunities
+                  </h1>
+                  <p className="text-[13.5px] text-[#4C5570] mt-1">
+                    Browse active buyer and seller requests across Zambia. Sign in or apply as an agent when you&apos;re ready to submit an offer.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFiltersPage(true)}
+                  className="px-4 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-semibold inline-flex items-center gap-2 self-start sm:self-auto cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  <Filter className="w-3.5 h-3.5 text-[#66F7C2]" strokeWidth={2.1} />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#66F7C2] text-[#0F1633] text-[10.5px] font-bold tabular-nums leading-none">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {activeFilterChips.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeFilterChips.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setFilters((prev) => chip.remove(prev))}
+                      className="inline-flex items-center gap-1.5 pl-3 pr-2.5 py-1 rounded-full bg-[#E8FAF3] border border-[#66F7C2] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
+                    >
+                      <span>{chip.label}</span>
+                      <X className="w-3 h-3" />
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleClearAllFilters}
+                    className="text-[12px] font-semibold text-[#6E758A] hover:text-[#0F1633] px-1 cursor-pointer"
+                  >
+                    Clear all
+                  </button>
+                </div>
+              )}
+
+              <div
+                className="flex items-start justify-between gap-2 sm:gap-3 overflow-x-auto pb-1 no-scrollbar"
+                role="group"
+                aria-label="Filter by vehicle category"
+              >
+                {categories.map((cat) => {
+                  const isActive = selectedCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setSelectedCategory(cat.id)}
+                      className="group flex flex-col items-center gap-1.5 shrink-0 min-w-[56px] sm:flex-1 sm:min-w-0 cursor-pointer rounded-2xl py-0.5"
+                    >
+                      <span
+                        className={`w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] rounded-full flex items-center justify-center transition-all duration-150 ${
+                          isActive
+                            ? 'bg-[#66F7C2] ring-2 ring-[#0F1633] shadow-[0_6px_16px_rgba(15,22,51,0.12)]'
+                            : 'bg-[#E5E8F3] group-hover:bg-[#D8DCEC] ring-1 ring-[#D4D9E8]'
+                        }`}
+                      >
+                        <CategoryIllustration
+                          category={cat.id}
+                          className="w-10 h-6 sm:w-12 sm:h-7"
+                        />
+                      </span>
+                      <span
+                        className={`text-[11px] sm:text-[11.5px] leading-tight whitespace-nowrap ${
+                          isActive
+                            ? 'font-semibold text-[#0F1633]'
+                            : 'font-medium text-[#4C5570] group-hover:text-[#0F1633]'
+                        }`}
+                      >
+                        {cat.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {displayedOpportunities.length === 0 ? (
+                <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
+                  <div className="w-11 h-11 rounded-full bg-[#F3F5F8] text-[#0F1633] mx-auto flex items-center justify-center">
+                    <Filter className="w-5 h-5" />
+                  </div>
+                  <p className="text-[15px] font-semibold text-[#0F1633]">
+                    No opportunities match your filters
+                  </p>
+                  <p className="text-[13px] text-[#6E758A] max-w-sm mx-auto">
+                    Try adjusting your criteria or clearing active filters to view open buyer and seller requests.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleClearAllFilters}
+                    className="mt-2 px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
+                  >
+                    Clear Filters
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {displayedOpportunities.map((item) => (
+                    <LeadCard
+                      key={item.id}
+                      opportunity={item}
+                      hasOffer={false}
+                      onViewOpportunity={(op) => setActiveOpportunity(op)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+
+        <OpportunitiesFilterPage
+          isOpen={showFiltersPage}
+          initialFilters={filters}
+          quickCategory={selectedCategory}
+          opportunities={opportunities}
+          onApply={(next) => {
+            setFilters(next);
+            setShowFiltersPage(false);
+          }}
+          onClose={() => setShowFiltersPage(false)}
+        />
+        {sharedModals}
+      </div>
+    );
+  }
+
   // Guard Agent Dashboard behind approved agent authentication
   if (view !== 'agent-dashboard' || session?.agentStatus !== 'approved') {
     return (
       <>
-        <GuestHomepage
+        <LandingPage
+          launchMode={launchMode}
+          onChangeLaunchMode={setLaunchMode}
+          opportunities={opportunities}
           onStartFindCar={() => setView('find-car')}
           onStartSellCar={() => setView('sell-car')}
           onStartAgentApply={() => {
             setAgentApplyStartStep(1);
             setView('agent-apply');
           }}
-          onAttemptViewOffers={() => setAuthPrompt({ reason: 'view-offers' })}
-          onAttemptAcceptOffer={(offer) =>
-            setAuthPrompt({ reason: 'accept-offer', targetOffer: offer })
-          }
-          onAttemptAgentWorkspace={() =>
-            setAuthPrompt({ reason: 'agent-opportunities' })
-          }
+          onExploreOpportunities={() => {
+            setActiveOpportunity(null);
+            setView('browse-opportunities');
+          }}
+          onInspectOpportunity={(opp) => {
+            setActiveOpportunity(opp);
+            setView('browse-opportunities');
+          }}
           onOpenLogin={() => setAuthPrompt({ reason: 'login' })}
-          onOpenHelp={() => setShowHelpModal(true)}
         />
         {sharedModals}
       </>
@@ -729,11 +1085,16 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setShowEditSearch(true)}
+            onClick={() => setShowFiltersPage(true)}
             aria-label="Filter opportunities"
-            className="w-9 h-9 rounded-full text-[#0F1633] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+            className="relative w-9 h-9 rounded-full text-[#0F1633] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
           >
-            <LayoutGrid className="w-[18px] h-[18px]" strokeWidth={1.8} />
+            <Filter className="w-[18px] h-[18px]" strokeWidth={1.9} />
+            {activeFilterCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#66F7C2] text-[#0F1633] text-[9.5px] font-bold flex items-center justify-center tabular-nums">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
         </div>
 
@@ -786,15 +1147,7 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowHelpModal(true)}
-              className="hidden xl:inline-block text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] whitespace-nowrap cursor-pointer transition-colors mr-1"
-            >
-              Need a hand?
-            </button>
-
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {session?.isAuthenticated ? (
               <>
                 {/* Web Bell Icon */}
@@ -862,6 +1215,17 @@ export default function App() {
                   )}
                 </div>
 
+                {/* Help Icon right next to Bell */}
+                <button
+                  type="button"
+                  onClick={() => setShowHelpModal(true)}
+                  aria-label="Need a hand? Open help"
+                  title="Need a hand?"
+                  className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                >
+                  <HelpCircle className="w-[17px] h-[17px]" strokeWidth={1.9} />
+                </button>
+
                 {/* Web User Icon + Name */}
                 <button
                   type="button"
@@ -877,13 +1241,24 @@ export default function App() {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => setShowSignInModal(true)}
-                className="px-5 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F1633]"
-              >
-                Sign in
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowHelpModal(true)}
+                  aria-label="Need a hand? Open help"
+                  title="Need a hand?"
+                  className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                >
+                  <HelpCircle className="w-[17px] h-[17px]" strokeWidth={1.9} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSignInModal(true)}
+                  className="px-5 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F1633]"
+                >
+                  Sign in
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -931,22 +1306,28 @@ export default function App() {
               <div className="lg:hidden bg-[#0F1633] text-white rounded-[18px] px-4 py-3.5 sm:px-5 sm:py-4 flex items-center justify-between gap-3 shadow-[0_4px_14px_rgba(15,22,51,0.08)]">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-[15px] sm:text-[16px] font-medium tracking-[-0.01em]">
-                    <span className="truncate">{search.location}</span>
+                    <span className="truncate">{locationSummary}</span>
                     <ArrowRight className="w-3.5 h-3.5 text-white/70 shrink-0" strokeWidth={2} />
-                    <span className="truncate">{search.vehicle}</span>
+                    <span className="truncate">{vehicleSummary}</span>
                   </div>
                   <div className="text-[11.5px] text-white/65 mt-0.5 truncate">
-                    {search.budget} · {REQUEST_TYPE_LABELS[search.requestType]}
+                    {budgetSummary} · {REQUEST_TYPE_LABELS[filters.requestType]}
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setShowEditSearch(true)}
-                  aria-label="Edit search"
-                  className="w-9 h-9 rounded-full bg-[#3A4369] hover:bg-[#495380] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                  onClick={() => setShowFiltersPage(true)}
+                  aria-label="Open filters"
+                  className="relative h-9 px-3.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                 >
-                  <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+                  <Filter className="w-3.5 h-3.5" strokeWidth={2.1} />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#0F1633] text-white text-[10px] font-bold tabular-nums leading-none">
+                      {activeFilterCount}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -960,7 +1341,7 @@ export default function App() {
                         Location
                       </div>
                       <div className="text-[16px] font-medium text-white truncate mt-0.5">
-                        {search.location}
+                        {locationSummary}
                       </div>
                     </div>
                     <button
@@ -980,17 +1361,21 @@ export default function App() {
                       Vehicle
                     </div>
                     <div className="text-[16px] font-medium text-white truncate mt-0.5">
-                      {search.vehicle}
+                      {vehicleSummary}
                     </div>
                   </div>
 
                   {/* Budget */}
                   <div className="border-l border-white/10 pl-6 pr-4 min-w-0">
                     <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-white/55">
-                      Budget
+                      {filters.requestType === 'seller'
+                        ? 'Asking price'
+                        : filters.requestType === 'buyer'
+                        ? 'Buyer budget'
+                        : 'Budget / Price'}
                     </div>
                     <div className="text-[16px] font-medium text-white truncate mt-0.5 tabular-nums">
-                      {search.budget}
+                      {budgetSummary}
                     </div>
                   </div>
 
@@ -1005,18 +1390,23 @@ export default function App() {
                       Request type
                     </div>
                     <div className="text-[16px] font-medium text-white group-hover:text-[#66F7C2] transition-colors truncate mt-0.5">
-                      {REQUEST_TYPE_LABELS[search.requestType]}
+                      {REQUEST_TYPE_LABELS[filters.requestType]}
                     </div>
                   </button>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setShowEditSearch(true)}
+                  onClick={() => setShowFiltersPage(true)}
                   className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#66F7C2]"
                 >
-                  <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
-                  Edit search
+                  <Filter className="w-3.5 h-3.5" strokeWidth={2.1} />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#0F1633] text-white text-[10.5px] font-bold tabular-nums leading-none">
+                      {activeFilterCount}
+                    </span>
+                  )}
                 </button>
               </div>
             </section>
@@ -1100,6 +1490,30 @@ export default function App() {
                   })}
                 </div>
 
+                {/* Active Filter Chips Preview (when filters active) */}
+                {activeFilterChips.length > 0 && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {activeFilterChips.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        onClick={() => setFilters((prev) => chip.remove(prev))}
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2.5 py-1 rounded-full bg-[#E8FAF3] border border-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold cursor-pointer"
+                      >
+                        <span>{chip.label}</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleClearAllFilters}
+                      className="text-[11.5px] font-semibold text-[#6E758A] hover:text-[#0F1633] px-1 cursor-pointer"
+                    >
+                      Reset All
+                    </button>
+                  </div>
+                )}
+
                 {/* Matching Requests Count + Alerts Switch */}
                 <div className="mt-5 mb-3.5 flex items-center justify-between gap-3">
                   <h2 className="text-[14.5px] sm:text-[15.5px] font-semibold text-[#0F1633] tabular-nums">
@@ -1130,19 +1544,22 @@ export default function App() {
 
                 {/* Opportunity Cards List */}
                 {displayedOpportunities.length === 0 ? (
-                  <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center">
-                    <p className="text-[14px] font-medium text-[#0F1633]">
-                      No matching requests for these filters.
+                  <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
+                    <div className="w-11 h-11 rounded-full bg-[#F3F5F8] text-[#0F1633] mx-auto flex items-center justify-center">
+                      <Filter className="w-5 h-5" />
+                    </div>
+                    <p className="text-[15px] font-semibold text-[#0F1633]">
+                      No opportunities match your filters
+                    </p>
+                    <p className="text-[12.5px] text-[#6E758A] max-w-sm mx-auto">
+                      Try loosening your price range, year, or location filters to discover more requests.
                     </p>
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedCategory('all');
-                        setSearch(INITIAL_SEARCH_CRITERIA);
-                      }}
-                      className="mt-4 px-5 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium hover:bg-[#1B254F] transition-colors cursor-pointer"
+                      onClick={handleClearAllFilters}
+                      className="mt-2 px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold transition-colors cursor-pointer"
                     >
-                      Reset filters
+                      Clear Filters
                     </button>
                   </div>
                 ) : (
@@ -1178,26 +1595,26 @@ export default function App() {
                     Your market
                   </div>
                   <h3 className="text-[20px] font-semibold text-[#0F1633] mt-1 pb-4 border-b border-[#0F1633]/10">
-                    {search.location} requests
+                    {locationSummary} requests
                   </h3>
 
                   <dl className="pt-4 space-y-3 text-[13px]">
                     <div className="flex items-center justify-between gap-4">
                       <dt className="text-[#5E6680]">Location</dt>
                       <dd className="font-semibold text-[#0F1633] text-right">
-                        {search.location}
+                        {locationSummary}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4">
-                      <dt className="text-[#5E6680]">Budget</dt>
+                      <dt className="text-[#5E6680]">Budget / Price</dt>
                       <dd className="font-semibold text-[#0F1633] text-right tabular-nums">
-                        {search.budget}
+                        {budgetSummary}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-4">
                       <dt className="text-[#5E6680]">Request type</dt>
                       <dd className="font-semibold text-[#0F1633] text-right">
-                        {REQUEST_TYPE_LABELS[search.requestType]}
+                        {REQUEST_TYPE_LABELS[filters.requestType]}
                       </dd>
                     </div>
                   </dl>
@@ -1220,6 +1637,7 @@ export default function App() {
             offers={offers}
             connections={connections}
             onAcceptOfferToConnection={handleAcceptOfferToConnection}
+            onWithdrawOffer={handleWithdrawAgentOffer}
             onOpenConnectionDetails={(conn) => {
               handleAgentTabSelect('connections');
               setSelectedConnectionId(conn.id);
@@ -1332,13 +1750,17 @@ export default function App() {
       {/* ==================================================================== */}
       {/* MODALS                                                               */}
       {/* ==================================================================== */}
-      {showEditSearch && (
-        <EditSearchModal
-          criteria={search}
-          onSave={(next) => setSearch(next)}
-          onClose={() => setShowEditSearch(false)}
-        />
-      )}
+      <OpportunitiesFilterPage
+        isOpen={showFiltersPage}
+        initialFilters={filters}
+        quickCategory={selectedCategory}
+        opportunities={opportunities}
+        onApply={(next) => {
+          setFilters(next);
+          setShowFiltersPage(false);
+        }}
+        onClose={() => setShowFiltersPage(false)}
+      />
 
       {showProModal && <ZaviiProModal onClose={() => setShowProModal(false)} />}
 

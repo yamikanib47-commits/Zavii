@@ -24,6 +24,30 @@ export interface UniformRequestCardProps {
   secondaryAction?: React.ReactNode;
 }
 
+export function formatCompactKwacha(value: string): string {
+  return value.replace(
+    /\bK\s*(\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?/gi,
+    (_match, rawDigits: string) => {
+      const numeric = Number(rawDigits.replace(/,/g, ''));
+      if (!Number.isFinite(numeric) || numeric < 1000) {
+        return `K${rawDigits}`;
+      }
+      if (numeric >= 1_000_000) {
+        const millions = Math.round((numeric / 1_000_000) * 10) / 10;
+        const formatted = Number.isInteger(millions)
+          ? String(millions)
+          : millions.toFixed(1).replace(/\.0$/, '');
+        return `K${formatted}m`;
+      }
+      const thousands = Math.round((numeric / 1_000) * 10) / 10;
+      const formatted = Number.isInteger(thousands)
+        ? String(thousands)
+        : thousands.toFixed(1).replace(/\.0$/, '');
+      return `K${formatted}k`;
+    }
+  );
+}
+
 export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
   title,
   badgeText,
@@ -45,10 +69,14 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
   onCtaClick,
   secondaryAction,
 }) => {
+  const compactBadgeText = formatCompactKwacha(badgeText);
+  const compactLeftPrimary = formatCompactKwacha(leftPrimary);
+  const compactRightPrimary = formatCompactKwacha(rightPrimary);
+
   return (
-    <article className="bg-white rounded-[20px] border border-[#E7EAF2] shadow-[0_1px_3px_rgba(15,22,51,0.03)] px-5 py-4 sm:px-6 sm:py-5 transition-shadow duration-200 hover:shadow-[0_4px_16px_rgba(15,22,51,0.06)]">
+    <article className="bg-white rounded-[20px] border border-[#E7EAF2] shadow-[0_1px_3px_rgba(15,22,51,0.03)] px-4 py-4 sm:px-6 sm:py-5 transition-shadow duration-200 hover:shadow-[0_4px_16px_rgba(15,22,51,0.06)]">
       {/* Top Row: Car Icon + Title + Pill Badge */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2.5 sm:gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <Car className="w-[15px] h-[15px] text-[#0F1633] shrink-0" strokeWidth={1.8} />
           <h3 className="text-[13.5px] sm:text-[14px] font-medium text-[#0F1633] truncate">
@@ -56,22 +84,24 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
           </h3>
         </div>
         <span
-          className={`inline-flex items-center px-3 py-1 rounded-full text-[11.5px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+          className={`inline-flex items-center px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
             badgeHighlight
               ? 'bg-[#66F7C2] text-[#0F1633]'
               : 'bg-[#D8DCEC] text-[#0F1633]'
           }`}
         >
-          {badgeText}
+          <span className="sm:hidden">{compactBadgeText}</span>
+          <span className="hidden sm:inline">{badgeText}</span>
         </span>
       </div>
 
       {/* Middle Row: Left Metric — Curved Dashed Arc — Right Metric */}
-      <div className="mt-4 mb-4 grid grid-cols-[minmax(0,1fr)_minmax(76px,130px)_minmax(0,1fr)] items-center gap-3 sm:gap-5">
+      <div className="mt-4 mb-4 grid grid-cols-[minmax(0,1fr)_minmax(72px,130px)_minmax(0,1fr)] items-center gap-2.5 sm:gap-5">
         {/* Left */}
         <div className="min-w-0">
-          <div className="text-[22px] sm:text-[26px] leading-tight font-medium tracking-[-0.02em] text-[#0F1633] tabular-nums truncate">
-            {leftPrimary}
+          <div className="text-[20px] sm:text-[26px] leading-tight font-medium tracking-[-0.02em] text-[#0F1633] tabular-nums truncate">
+            <span className="sm:hidden">{compactLeftPrimary}</span>
+            <span className="hidden sm:inline">{leftPrimary}</span>
           </div>
           <div className="text-[11px] text-[#6E758A] mt-0.5 truncate">{leftLabel}</div>
           <div className="text-[11.5px] font-medium text-[#0F1633] mt-0.5 truncate">
@@ -110,8 +140,9 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
 
         {/* Right */}
         <div className="text-right min-w-0">
-          <div className="text-[22px] sm:text-[26px] leading-tight font-medium tracking-[-0.02em] text-[#0F1633] tabular-nums truncate">
-            {rightPrimary}
+          <div className="text-[20px] sm:text-[26px] leading-tight font-medium tracking-[-0.02em] text-[#0F1633] tabular-nums truncate">
+            <span className="sm:hidden">{compactRightPrimary}</span>
+            <span className="hidden sm:inline">{rightPrimary}</span>
           </div>
           <div className="text-[11px] text-[#6E758A] mt-0.5 truncate">{rightLabel}</div>
           <div className="text-[11.5px] font-medium text-[#0F1633] mt-0.5 truncate">

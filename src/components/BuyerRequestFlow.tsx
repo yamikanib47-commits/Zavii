@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -12,6 +13,12 @@ import {
   CarCategory,
   ZambianCity,
 } from '../types/leads';
+import {
+  ActionSuccessCard,
+  useActionFeedback,
+} from './feedback/ActionFeedback';
+import { LegalConsentChecklist } from './legal/LegalDocumentModal';
+import { useLegal } from '../context/LegalContext';
 
 interface BuyerRequestFlowProps {
   existingSession?: AuthSession | null;
@@ -69,10 +76,111 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
 
   const [otp, setOtp] = useState<string[]>(['4', '8', '2', '9', '1', '3']);
   const [resendSent, setResendSent] = useState(false);
+  // Mandatory un-preselected "Before you submit" checkboxes
+  const [consentAccuracy, setConsentAccuracy] = useState(false);
+  const [consentTermsPrivacy, setConsentTermsPrivacy] = useState(false);
+  const [consentRoleUnderstood, setConsentRoleUnderstood] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const { requestConfirmation, closeAll } = useActionFeedback();
+  const { documents, openDocument } = useLegal();
 
   const totalSegments = isRegistered ? 5 : 6;
   const formattedPhone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
+
+  const confirmPublishRequest = () => {
+    if (!consentAccuracy || !consentTermsPrivacy || !consentRoleUnderstood) {
+      setConsentError(
+        'Please confirm all three checkboxes under "Before you submit" before submitting your request.'
+      );
+      return;
+    }
+    setConsentError(null);
+
+    const termsVer =
+      documents.find((d) => d.id === 'terms')?.activeVersion || '1.0';
+    const privacyVer =
+      documents.find((d) => d.id === 'privacy')?.activeVersion || '1.0';
+
+    requestConfirmation({
+      kind: 'create-request',
+      title: 'Publish your vehicle request?',
+      description: `Your ${draft.makeModel} request will be shared with verified ZAVII agents in ${draft.city}.`,
+      details: [
+        { label: 'Vehicle', value: `${draft.makeModel} (${draft.yearFrom})` },
+        { label: 'Budget', value: draft.budgetAmount, highlight: true },
+        { label: 'Location', value: draft.city },
+        { label: 'Timeframe', value: draft.timeframeDays },
+      ],
+      primaryLabel: 'Confirm & Publish',
+      secondaryLabel: 'Go Back',
+      onConfirm: async () => {
+        try {
+          const res = await fetch('/api/requests/guest', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fullName: draft.fullName.trim() || 'Guest Buyer',
+              phone: formattedPhone,
+              otpCode: otp.join(''),
+              direction: 'buyer',
+              vehicleTitle: `${draft.makeModel} wanted`,
+              location: draft.city,
+              amount: draft.budgetAmount,
+              isRegisteredSession: isRegistered,
+              accuracyConfirmed: consentAccuracy,
+              termsAndPrivacyAccepted: consentTermsPrivacy,
+              platformRoleUnderstood: consentRoleUnderstood,
+              acceptedVersions: {
+                terms: termsVer,
+                privacy: privacyVer,
+              },
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            return {
+              status: 'failed',
+              errorTitle: 'Submission blocked',
+              errorMessage:
+                data.error ||
+                'Required phone verification or legal confirmations were not valid.',
+            };
+          }
+        } catch {
+          return {
+            status: 'failed',
+            errorTitle: 'Connection error',
+            errorMessage:
+              'Unable to record request and legal consent on the server. Please try again.',
+          };
+        }
+
+        setStep(7);
+        return {
+          status: 'success',
+          success: {
+            kind: 'create-request',
+            title: 'Vehicle request created!',
+            heroValue: draft.budgetAmount,
+            subtitle: `Approved agents in ${draft.city} can now review your request and send offers.`,
+            summaryLabel: 'Published buyer request',
+            summaryTitle: `${draft.makeModel} wanted`,
+            summarySubtitle: `${draft.yearFrom} · ${draft.transmission} · ${draft.city}`,
+            details: [
+              { label: 'Contact', value: formattedPhone },
+              { label: 'Timeframe', value: draft.timeframeDays },
+            ],
+            primaryLabel: 'Open Buyer Dashboard',
+            onPrimary: () => {
+              closeAll();
+              onComplete(draft);
+            },
+          },
+        };
+      },
+    });
+  };
 
   const handleOtpChange = (index: number, val: string) => {
     const clean = val.replace(/\D/g, '').slice(-1);
@@ -715,9 +823,78 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                   </div>
                 </div>
 
+                {isRegistered && (
+                  <div className="space-y-2.5 pt-1">
+                    <LegalConsentChecklist
+                      heading="Before you submit"
+                      onOpenDoc={openDocument}
+                      items={[
+                        {
+                          id: 'buyer-reg-accuracy',
+                          checked: consentAccuracy,
+                          onChange: (v) => {
+                            setConsentAccuracy(v);
+                            if (consentError) setConsentError(null);
+                          },
+                          label:
+                            "I confirm that the information I've provided is accurate and that I am authorised to submit this request.",
+                        },
+                        {
+                          id: 'buyer-reg-terms',
+                          checked: consentTermsPrivacy,
+                          onChange: (v) => {
+                            setConsentTermsPrivacy(v);
+                            if (consentError) setConsentError(null);
+                          },
+                          label: (
+                            <>
+                              I agree to Zavii&apos;s{' '}
+                              <button
+                                type="button"
+                                onClick={() => openDocument('terms')}
+                                className="font-semibold text-[#0F1633] underline cursor-pointer"
+                              >
+                                Terms &amp; Conditions
+                              </button>{' '}
+                              and acknowledge its{' '}
+                              <button
+                                type="button"
+                                onClick={() => openDocument('privacy')}
+                                className="font-semibold text-[#0F1633] underline cursor-pointer"
+                              >
+                                Privacy Policy
+                              </button>
+                              .
+                            </>
+                          ),
+                        },
+                        {
+                          id: 'buyer-reg-role',
+                          checked: consentRoleUnderstood,
+                          onChange: (v) => {
+                            setConsentRoleUnderstood(v);
+                            if (consentError) setConsentError(null);
+                          },
+                          label:
+                            'I understand that Zavii facilitates connections between users and does not guarantee that a vehicle transaction will be completed.',
+                        },
+                      ]}
+                    />
+                    {consentError && (
+                      <div
+                        role="alert"
+                        className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
+                      >
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{consentError}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setStep(isRegistered ? 7 : 6)}
+                  onClick={() => (isRegistered ? confirmPublishRequest() : setStep(6))}
                   className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   {isRegistered ? 'Submit request' : 'Verify phone & submit request'}
@@ -742,7 +919,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  setStep(7);
+                  confirmPublishRequest();
                 }}
                 className="mt-5 space-y-5"
               >
@@ -811,6 +988,74 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                   </button>
                 </div>
 
+                <div className="space-y-2.5">
+                  <LegalConsentChecklist
+                    heading="Before you submit"
+                    onOpenDoc={openDocument}
+                    items={[
+                      {
+                        id: 'buyer-guest-accuracy',
+                        checked: consentAccuracy,
+                        onChange: (v) => {
+                          setConsentAccuracy(v);
+                          if (consentError) setConsentError(null);
+                        },
+                        label:
+                          "I confirm that the information I've provided is accurate and that I am authorised to submit this request.",
+                      },
+                      {
+                        id: 'buyer-guest-terms',
+                        checked: consentTermsPrivacy,
+                        onChange: (v) => {
+                          setConsentTermsPrivacy(v);
+                          if (consentError) setConsentError(null);
+                        },
+                        label: (
+                          <>
+                            I agree to Zavii&apos;s{' '}
+                            <button
+                              type="button"
+                              onClick={() => openDocument('terms')}
+                              className="font-semibold text-[#0F1633] underline cursor-pointer"
+                            >
+                              Terms &amp; Conditions
+                            </button>{' '}
+                            and acknowledge its{' '}
+                            <button
+                              type="button"
+                              onClick={() => openDocument('privacy')}
+                              className="font-semibold text-[#0F1633] underline cursor-pointer"
+                            >
+                              Privacy Policy
+                            </button>
+                            .
+                          </>
+                        ),
+                      },
+                      {
+                        id: 'buyer-guest-role',
+                        checked: consentRoleUnderstood,
+                        onChange: (v) => {
+                          setConsentRoleUnderstood(v);
+                          if (consentError) setConsentError(null);
+                        },
+                        label:
+                          'I understand that Zavii facilitates connections between users and does not guarantee that a vehicle transaction will be completed.',
+                      },
+                    ]}
+                  />
+
+                  {consentError && (
+                    <div
+                      role="alert"
+                      className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{consentError}</span>
+                    </div>
+                  )}
+                </div>
+
                 <button
                   type="submit"
                   className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -834,43 +1079,24 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
 
             {/* STEP 7: REQUEST SUBMITTED */}
             {step === 7 && (
-              <div className="mt-5 space-y-4">
-                <div>
-                  <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#0F1633]">
-                    Your request is live.
-                  </h1>
-                  <p className="text-[12.5px] text-[#6E758A] mt-1">
-                    {draft.makeModel} · {draft.budgetAmount} in {draft.city}.
-                  </p>
-                </div>
-
-                <div className="rounded-[12px] bg-[#E8FAF3] px-4 py-3">
-                  <div className="text-[12px] font-semibold text-[#0F1633] flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-[#118C5B]" strokeWidth={2.5} />
-                    Phone verified &amp; buyer account active
-                  </div>
-                  <div className="text-[11.5px] text-[#4C5B63] mt-0.5 tabular-nums">
-                    {formattedPhone} · {draft.city}, Zambia
-                  </div>
-                </div>
-
-                <div className="rounded-[12px] bg-[#F3F5F8] p-3.5">
-                  <div className="text-[11.5px] font-semibold text-[#0F1633]">
-                    What happens next
-                  </div>
-                  <p className="text-[11.5px] text-[#6E758A] mt-0.5 leading-relaxed">
-                    Approved agents in {draft.city} review your request and send personalised offers. Compare terms and accept only when you&apos;re ready to connect.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onComplete(draft)}
-                  className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  Open Buyer Dashboard
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+              <div className="mt-5">
+                <ActionSuccessCard
+                  config={{
+                    kind: 'create-request',
+                    title: 'Your request is live!',
+                    heroValue: draft.budgetAmount,
+                    subtitle: `Approved agents in ${draft.city} review your request and send personalised offers.`,
+                    summaryLabel: 'Active buyer request',
+                    summaryTitle: `${draft.makeModel} wanted`,
+                    summarySubtitle: `${draft.yearFrom} · ${formattedPhone} · ${draft.city}`,
+                    details: [
+                      { label: 'Timeframe', value: draft.timeframeDays },
+                      { label: 'Account status', value: 'Phone verified', highlight: true },
+                    ],
+                    primaryLabel: 'Open Buyer Dashboard',
+                    onPrimary: () => onComplete(draft),
+                  }}
+                />
               </div>
             )}
           </section>

@@ -16,6 +16,7 @@ import {
   WalletTransaction,
 } from '../../types/leads';
 import { StatusBadge } from './ProfileSectionsPrimary';
+import { useActionFeedback } from '../feedback/ActionFeedback';
 
 const BRAND_OPTIONS = ['Toyota', 'Honda', 'Mazda', 'Nissan', 'Mitsubishi', 'Isuzu', 'Subaru', 'Mercedes-Benz'];
 const CATEGORY_OPTIONS = ['Saloons', 'Hatchbacks', 'SUVs', 'Bakkies / 4x4', 'Commercial'];
@@ -682,7 +683,43 @@ export const AgentWalletSection: React.FC<AgentWalletProps> = ({
   transactions,
   onPurchaseCredits,
   onOpenProModal,
-}) => (
+}) => {
+  const { requestConfirmation, closeAll } = useActionFeedback();
+
+  const handleConfirmCreditBundle = (amount: number, label: string, cost: string) => {
+    requestConfirmation({
+      kind: 'purchase-credits',
+      title: 'Purchase connection credits?',
+      description: `You're about to add ${amount} connection credits to your ZAVII Wallet.`,
+      details: [
+        { label: 'Bundle', value: label },
+        { label: 'Credits added', value: `+${amount} credits`, highlight: true },
+        { label: 'Amount payable', value: cost },
+      ],
+      primaryLabel: `Confirm & Pay · ${cost}`,
+      secondaryLabel: 'Go Back',
+      onConfirm: async () => {
+        await new Promise((r) => setTimeout(r, 300));
+        onPurchaseCredits(amount, label, cost);
+        return {
+          status: 'success',
+          success: {
+            kind: 'purchase-credits',
+            title: 'Payment complete!',
+            heroValue: cost,
+            subtitle: `+${amount} connection credits added to your ZAVII Wallet.`,
+            summaryLabel: 'Paid for',
+            summaryTitle: label,
+            summarySubtitle: `New balance: ${credits + amount} credits`,
+            primaryLabel: 'Done',
+            onPrimary: closeAll,
+          },
+        };
+      },
+    });
+  };
+
+  return (
   <div className="space-y-4">
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div className="bg-[#121933] text-white rounded-[20px] p-5 flex flex-col justify-between gap-4">
@@ -722,14 +759,14 @@ export const AgentWalletSection: React.FC<AgentWalletProps> = ({
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => onPurchaseCredits(5, '5 connection credits bundle', 'K150')}
+            onClick={() => handleConfirmCreditBundle(5, '5 connection credits bundle', 'K150')}
             className="px-3.5 py-2 rounded-full bg-[#0F1633] text-white text-[12px] font-medium cursor-pointer tabular-nums"
           >
             +5 credits · K150
           </button>
           <button
             type="button"
-            onClick={() => onPurchaseCredits(15, '15 connection credits bundle', 'K390')}
+            onClick={() => handleConfirmCreditBundle(15, '15 connection credits bundle', 'K390')}
             className="px-3.5 py-2 rounded-full bg-[#66F7C2] text-[#0F1633] text-[12px] font-semibold cursor-pointer tabular-nums"
           >
             +15 credits · K390
@@ -761,4 +798,5 @@ export const AgentWalletSection: React.FC<AgentWalletProps> = ({
       </div>
     </div>
   </div>
-);
+  );
+};
