@@ -71,6 +71,7 @@ import {
   getActiveFilterChips,
 } from './utils/opportunityFilters';
 import { LegalProvider } from './context/LegalContext';
+import { AdminDashboard } from './components/admin/AdminDashboard';
 
 type AppView =
   | 'guest-home'
@@ -79,7 +80,8 @@ type AppView =
   | 'sell-car'
   | 'agent-apply'
   | 'consumer-dashboard'
-  | 'agent-dashboard';
+  | 'agent-dashboard'
+  | 'admin-dashboard';
 
 const REQUEST_TYPE_LABELS: Record<RequestDirection, string> = {
   all: 'All requests',
@@ -707,7 +709,17 @@ function ZaviiWorkspace({
             }
           }}
           onOpenLogin={() => setAuthPrompt({ reason: 'login' })}
+          onOpenAdmin={() => setView('admin-dashboard')}
         />
+        {sharedModals}
+      </>
+    );
+  }
+
+  if (view === 'admin-dashboard') {
+    return (
+      <>
+        <AdminDashboard onExitAdmin={() => setView('guest-home')} />
         {sharedModals}
       </>
     );

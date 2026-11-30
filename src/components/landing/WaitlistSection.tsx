@@ -25,6 +25,7 @@ interface WaitlistSubmission {
 interface WaitlistSectionProps {
   preselectedRole?: WaitlistUserType;
   focusTrigger?: number;
+  prefillContact?: string;
 }
 
 const STORAGE_KEY = 'zavii_waitlist_v2';
@@ -74,6 +75,7 @@ function getLocalWaitlist(): Array<
 export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
   preselectedRole,
   focusTrigger = 0,
+  prefillContact,
 }) => {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -93,6 +95,16 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
       setUserType(preselectedRole);
     }
   }, [preselectedRole]);
+
+  useEffect(() => {
+    const trimmed = prefillContact?.trim();
+    if (!trimmed) return;
+    if (trimmed.includes('@')) {
+      setEmail(trimmed);
+    } else {
+      setPhone(trimmed);
+    }
+  }, [prefillContact]);
 
   useEffect(() => {
     if (focusTrigger > 0) {
