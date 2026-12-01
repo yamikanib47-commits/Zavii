@@ -240,7 +240,14 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
       aria-labelledby="waitlist-heading"
       className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20"
     >
-      <div className="rounded-[28px] bg-[#0F1633] text-white p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-[0.95fr_1.05fr] gap-8 lg:gap-12 items-start">
+      <motion.div
+        layout
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
+        className="rounded-[28px] bg-[#0F1633] text-white p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-[0.95fr_1.05fr] gap-8 lg:gap-12 items-start"
+      >
         {/* Left Messaging */}
         <div className="lg:pt-3">
           <p className="text-[12px] font-medium text-[#66F7C2]">
@@ -273,7 +280,7 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
         </div>
 
         {/* Right Form / Confirmation Card */}
-        <div className="rounded-[22px] bg-white text-[#0F1633] p-5 sm:p-7">
+        <motion.div layout className="rounded-[22px] bg-white text-[#0F1633] p-5 sm:p-7">
           {confirmed ? (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -575,8 +582,8 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
               </motion.button>
             </form>
           )}
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     </section>
   );
 };

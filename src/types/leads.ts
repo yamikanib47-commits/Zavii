@@ -47,11 +47,36 @@ export type SourcingMethod =
   | 'I can source this vehicle'
   | 'I have a potential seller';
 
+export type RequestLifecycleStatus = 'Active' | 'Paused' | 'Closed' | 'Expired';
+
+export type CommissionPayer = 'Buyer' | 'Seller' | 'Shared / As agreed';
+
+export type NegotiationEntryStatus =
+  | 'Pending'
+  | 'Accepted'
+  | 'Declined'
+  | 'Superseded'
+  | 'Withdrawn';
+
+export interface NegotiationEntry {
+  id: string;
+  round: number;
+  actor: 'buyer' | 'seller' | 'agent';
+  actorName: string;
+  submittedAt: string;
+  proposedPrice: string;
+  proposedCommission: string;
+  commissionPayer?: CommissionPayer;
+  message?: string;
+  status: NegotiationEntryStatus;
+}
+
 export interface OpportunityRequest {
   id: string;
   refCode?: string;
   title: string;
   direction: 'buyer' | 'seller';
+  status?: RequestLifecycleStatus;
   category: Exclude<CarCategory, 'all'>;
   detailedCategory?: DetailedVehicleCategory;
   make?: string;
@@ -65,6 +90,8 @@ export interface OpportunityRequest {
   termsSummary: string;
   yearLabel: string;
   timeframeDays: number;
+  expiresAtLabel?: string;
+  approachingExpiry?: boolean;
   verificationScope: string;
   location: Exclude<ZambianCity, 'All Zambia'>;
   area: string;
@@ -99,7 +126,14 @@ export interface OpportunityFilters {
   minCommission: number | null;
 }
 
-export type OfferStatus = 'Pending' | 'Accepted' | 'Declined' | 'Expired' | 'Withdrawn';
+export type OfferStatus =
+  | 'Pending'
+  | 'Counteroffer Received'
+  | 'Counteroffer Sent'
+  | 'Accepted'
+  | 'Declined'
+  | 'Expired'
+  | 'Withdrawn';
 
 export interface AgentOffer {
   id: string;
@@ -113,11 +147,14 @@ export interface AgentOffer {
   proposedPrice?: string;
   proposedVehicleOrPlan: string;
   proposedFee: string;
+  commissionPayer?: CommissionPayer;
   message?: string;
   requesterName?: string;
   requesterPhone?: string;
   status: OfferStatus;
+  awaitingActionFrom?: 'requester' | 'agent';
   submittedAt: string;
+  negotiationHistory?: NegotiationEntry[];
 }
 
 export type ConnectionMilestone =
@@ -206,9 +243,22 @@ export interface SellerRequestDraft {
   preferredContact: 'WhatsApp' | 'Phone call';
 }
 
+export type ConsumerOfferStatus =
+  | 'New'
+  | 'Pending'
+  | 'Counteroffer Received'
+  | 'Counteroffer Sent'
+  | 'Shortlisted'
+  | 'Accepted'
+  | 'Declined'
+  | 'Withdrawn'
+  | 'Expired';
+
 export interface ConsumerOffer {
   id: string;
+  refCode?: string;
   requestId: string;
+  requestTitle?: string;
   agentName: string;
   agentBadge: string;
   location: string;
@@ -216,23 +266,47 @@ export interface ConsumerOffer {
   summary: string;
   vehicleOrPlanPrice: string;
   proposedFee: string;
+  commissionPayer?: CommissionPayer;
   terms: string;
   timeline: string;
+  submittedAt?: string;
+  sourcingMethod?: SourcingMethod;
   isExample?: boolean;
   direction: 'buyer' | 'seller';
-  status: 'New' | 'Shortlisted' | 'Accepted' | 'Declined';
+  status: ConsumerOfferStatus;
+  awaitingActionFrom?: 'requester' | 'agent';
   agentPhone: string;
+  negotiationHistory?: NegotiationEntry[];
 }
 
 export interface ConsumerRequest {
   id: string;
+  refCode?: string;
   direction: 'buyer' | 'seller';
   title: string;
   summary: string;
   budgetOrPrice: string;
-  location: string;
-  status: 'Active' | 'Offers received' | 'Connected' | 'Closed';
+  location: Exclude<ZambianCity, 'All Zambia'>;
+  status: RequestLifecycleStatus;
+  statusSubLabel?: string;
   createdAt: string;
+  updatedAt?: string;
+  makeModel: string;
+  category: Exclude<CarCategory, 'all'>;
+  yearFrom: string;
+  transmission: 'Automatic' | 'Manual' | 'Either';
+  fuel: 'Petrol' | 'Diesel' | 'Hybrid / Electric' | 'Any';
+  mileage: string;
+  colour: string;
+  area: string;
+  priceFlexibility?: 'Negotiable' | 'Firm' | 'Open to offers';
+  condition?: 'Excellent' | 'Good' | 'Fair';
+  timeframeDays: number;
+  remainingHours: number;
+  expiresAtLabel: string;
+  approachingExpiry?: boolean;
+  notes: string;
+  linkedOpportunityId?: string;
 }
 
 export type ContextualAuthReason =

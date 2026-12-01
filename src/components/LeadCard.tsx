@@ -225,17 +225,29 @@ export const LeadCard: React.FC<LeadCardProps> = ({
   onViewOpportunity,
 }) => {
   const isSeller = opportunity.direction === 'seller';
+  const status = opportunity.status || 'Active';
+  const isInactive = status !== 'Active';
 
   return (
     <UniformRequestCard
       title={opportunity.title}
-      badgeText={`${opportunity.feeDisplay} fee`}
-      badgeHighlight
+      badgeText={
+        isInactive
+          ? status
+          : opportunity.approachingExpiry
+          ? 'Expiring soon'
+          : `${opportunity.feeDisplay} fee`
+      }
+      badgeHighlight={!isInactive && !opportunity.approachingExpiry}
       leftPrimary={opportunity.budgetDisplay}
       leftLabel={isSeller ? 'Asking price' : 'Buyer budget'}
       leftSecondary={opportunity.yearLabel}
-      centerValue={`${opportunity.timeframeDays} days`}
-      centerLabel={isSeller ? 'To sell' : 'To source'}
+      centerValue={
+        isInactive
+          ? status
+          : opportunity.expiresAtLabel || `${opportunity.timeframeDays} days`
+      }
+      centerLabel={isInactive ? 'Status' : isSeller ? 'To sell' : 'To source'}
       rightPrimary={opportunity.feeDisplay}
       rightLabel="Commission"
       rightSecondary={opportunity.termsSummary}
@@ -243,8 +255,14 @@ export const LeadCard: React.FC<LeadCardProps> = ({
       verifiedLabel="Verified"
       footerBold={opportunity.location}
       footerMuted={isSeller ? 'Seller request' : 'Buyer request'}
-      ctaLabel={hasOffer ? 'Offer sent' : 'View request'}
-      ctaHighlight={hasOffer}
+      ctaLabel={
+        isInactive
+          ? 'View details'
+          : hasOffer
+          ? 'Offer sent'
+          : 'View request'
+      }
+      ctaHighlight={!isInactive && hasOffer}
       onCtaClick={() => onViewOpportunity(opportunity)}
     />
   );

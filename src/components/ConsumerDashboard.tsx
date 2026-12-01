@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Bell,
   Car,
@@ -9,6 +9,7 @@ import {
   Phone,
   Plus,
   User,
+  X,
 } from 'lucide-react';
 import { ZaviiLogo } from './ZaviiLogo';
 import { UniformRequestCard } from './LeadCard';
@@ -19,10 +20,17 @@ import {
   ConnectionMilestone,
   ConsumerOffer,
   ConsumerRequest,
+  RequestLifecycleStatus,
 } from '../types/leads';
 import { CONNECTION_MILESTONES } from '../data/leads';
 import { useActionFeedback } from './feedback/ActionFeedback';
 import { useLegal } from '../context/LegalContext';
+import { RequestDetailView } from './requests/RequestDetailAndEdit';
+import {
+  CounterofferPayload,
+  OfferDetailModel,
+  OfferDetailsAndNegotiation,
+} from './offers/OfferDetailsAndNegotiation';
 
 interface ConsumerDashboardProps {
   session: AuthSession;
@@ -31,7 +39,14 @@ interface ConsumerDashboardProps {
   connections: AgentConnection[];
   onAcceptOffer: (offer: ConsumerOffer) => void;
   onDeclineOffer: (offerId: string) => void;
+  onWithdrawOffer: (offerId: string) => void;
+  onCounterOffer: (offerId: string, payload: CounterofferPayload) => void;
+  onUpdateRequest: (updated: ConsumerRequest) => void;
+  onPauseRequest: (reqId: string) => void;
+  onReactivateRequest: (reqId: string) => void;
+  onRenewRequest: (reqId: string, days?: number) => void;
   onCloseRequest: (reqId: string) => void;
+  onDeleteRequest: (reqId: string) => void;
   onUpdateMilestone: (connId: string, milestone: ConnectionMilestone) => void;
   onCompleteTransaction: (connId: string) => void;
   onCancelConnection: (connId: string) => void;
@@ -44,6 +59,30 @@ interface ConsumerDashboardProps {
 }
 
 type ConsumerTab = 'requests' | 'offers' | 'connections' | 'profile';
+type OfferFilterKey =
+  | 'All'
+  | 'Action needed'
+  | 'Counteroffer Sent'
+  | 'Accepted'
+  | 'Declined'
+  | 'Withdrawn';
+
+const REQUEST_FILTERS: ('All' | RequestLifecycleStatus)[] = [
+  'All',
+  'Active',
+  'Paused',
+  'Expired',
+  'Closed',
+];
+
+const OFFER_FILTERS: OfferFilterKey[] = [
+  'All',
+  'Action needed',
+  'Counteroffer Sent',
+  'Accepted',
+  'Declined',
+  'Withdrawn',
+];
 
 export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   session,
@@ -52,7 +91,14 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   connections,
   onAcceptOffer,
   onDeclineOffer,
+  onWithdrawOffer,
+  onCounterOffer,
+  onUpdateRequest,
+  onPauseRequest,
+  onReactivateRequest,
+  onRenewRequest,
   onCloseRequest,
+  onDeleteRequest,
   onUpdateMilestone,
   onCompleteTransaction,
   onCancelConnection,
@@ -64,15 +110,31 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   onOpenHelp,
 }) => {
   const [activeTab, setActiveTab] = useState<ConsumerTab>('offers');
+  const [requestFilter, setRequestFilter] = useState<
+    'All' | RequestLifecycleStatus
+  >('All');
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(
+    null
+  );
+  const [offerFilter, setOfferFilter] = useState<OfferFilterKey>('All');
+  const [offerRequestFilterId, setOfferRequestFilterId] = useState<
+    string | null
+  >(null);
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [seenOfferIds, setSeenOfferIds] = useState<string[]>([]);
   const [seenConnectionIds, setSeenConnectionIds] = useState<string[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
+
   const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
   const { openOfferAgreement, openDocument } = useLegal();
 
   const unreadOffersCount = offers.filter(
-    (o) => o.status === 'New' && !seenOfferIds.includes(o.id)
+    (o) =>
+      (o.status === 'New' ||
+        o.status === 'Pending' ||
+        o.status === 'Counteroffer Received') &&
+      !seenOfferIds.includes(o.id)
   ).length;
   const unreadConnectionsCount = connections.filter(
     (c) => !seenConnectionIds.includes(c.id)
@@ -82,6 +144,8 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   const handleTabSelect = (tab: ConsumerTab) => {
     setActiveTab(tab);
     setShowNotifications(false);
+    if (tab !== 'requests') setSelectedRequestId(null);
+    if (tab !== 'offers') setSelectedOfferId(null);
     if (tab === 'offers') {
       setSeenOfferIds(offers.map((o) => o.id));
     } else if (tab === 'connections') {
@@ -107,10 +171,107 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
 
   const comparedOffers = offers.filter((o) => compareIds.includes(o.id));
 
+  const filteredRequests = useMemo(() => {
+    if (requestFilter === 'All') return requests;
+    return requests.filter((r) => r.status === requestFilter);
+  }, [requestFilter, requests]);
+
+  const activeRequestDetail = useMemo(
+    () => requests.find((r) => r.id === selectedRequestId) || null,
+    [requests, selectedRequestId]
+  );
+
+  const activeOfferDetail = useMemo(
+    () => offers.find((o) => o.id === selectedOfferId) || null,
+    [offers, selectedOfferId]
+  );
+
+  const filteredOffers = useMemo(() => {
+    return offers.filter((o) => {
+      if (offerRequestFilterId && o.requestId !== offerRequestFilterId) {
+        return false;
+      }
+      if (offerFilter === 'All') return true;
+      if (offerFilter === 'Action needed') {
+        return (
+          o.status === 'New' ||
+          o.status === 'Pending' ||
+          o.status === 'Shortlisted' ||
+          o.status === 'Counteroffer Received'
+        );
+      }
+      return o.status === offerFilter;
+    });
+  }, [offerFilter, offerRequestFilterId, offers]);
+
+  const filterRequestLabel = useMemo(() => {
+    if (!offerRequestFilterId) return null;
+    return requests.find((r) => r.id === offerRequestFilterId)?.title || null;
+  }, [offerRequestFilterId, requests]);
+
+  const triggerOfferAgreement = (offer: ConsumerOffer) => {
+    openOfferAgreement(
+      {
+        offerId: offer.id,
+        referenceId: offer.refCode || offer.requestId.toUpperCase(),
+        vehicleTitle: offer.title,
+        requestDetails: offer.summary,
+        location: offer.location,
+        proposedPrice: offer.vehicleOrPlanPrice,
+        agreedCommission: offer.proposedFee,
+        commissionPayer:
+          offer.commissionPayer ||
+          (offer.direction === 'seller' ? 'Seller' : 'Buyer'),
+        commissionPayableWhen:
+          offer.terms || 'Upon completion of vehicle sale and handover',
+        requesterName:
+          session.fullName ||
+          (offer.direction === 'seller' ? 'Verified Seller' : 'Verified Buyer'),
+        requesterPhone: session.phone,
+        agentName: offer.agentName,
+        agentPhone: offer.agentPhone,
+        actorRole: 'requester',
+        direction: offer.direction,
+      },
+      () => {
+        onAcceptOffer(offer);
+        showSuccess({
+          kind: 'accept-offer',
+          title: 'Offer accepted & connected!',
+          heroValue: offer.vehicleOrPlanPrice,
+          subtitle: `Your Offer Acceptance Agreement is recorded and you're now connected with ${offer.agentName}.`,
+          summaryLabel: 'Connected agent',
+          summaryTitle: offer.agentName,
+          summarySubtitle: `${offer.title} · ${offer.location}`,
+          details: [
+            {
+              label: 'Agreed commission',
+              value: offer.proposedFee,
+              highlight: true,
+            },
+            { label: 'Phone', value: offer.agentPhone },
+          ],
+          primaryLabel: 'View Connections',
+          onPrimary: () => {
+            closeAll();
+            setSelectedOfferId(null);
+            setActiveTab('connections');
+          },
+          secondaryLabel: 'Stay on Offers',
+          onSecondary: closeAll,
+        });
+      }
+    );
+  };
+
   const navItems: { id: ConsumerTab; label: string; hasUnread?: boolean }[] = [
     { id: 'requests', label: 'My Requests' },
     { id: 'offers', label: 'Offers', hasUnread: unreadOffersCount > 0 },
-    { id: 'connections', label: 'Connections', hasUnread: unreadConnectionsCount > 0 },
+    {
+      id: 'connections',
+      label: 'Connections',
+      hasUnread: unreadConnectionsCount > 0,
+    },
     { id: 'profile', label: 'Profile' },
   ];
 
@@ -218,7 +379,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                           className="w-full text-left px-3 py-2 rounded-xl bg-[#F8F9FC] hover:bg-[#EEF0F6] text-[12px] text-[#0F1633] cursor-pointer flex items-center gap-2"
                         >
                           <span className="w-2 h-2 rounded-full bg-[#118C5B] shrink-0" />
-                          <span>New vehicle offers ready to review</span>
+                          <span>New offers or counteroffers to review</span>
                         </button>
                       )}
                       {unreadConnectionsCount > 0 && (
@@ -280,7 +441,33 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 sm:pt-8">
         {/* MY REQUESTS */}
-        {activeTab === 'requests' && (
+        {activeTab === 'requests' && activeRequestDetail && (
+          <RequestDetailView
+            request={activeRequestDetail}
+            offersForRequest={offers.filter(
+              (o) => o.requestId === activeRequestDetail.id
+            )}
+            onBack={() => setSelectedRequestId(null)}
+            onUpdateRequest={onUpdateRequest}
+            onPauseRequest={onPauseRequest}
+            onReactivateRequest={onReactivateRequest}
+            onRenewRequest={onRenewRequest}
+            onCloseRequest={onCloseRequest}
+            onDeleteRequest={(id) => {
+              onDeleteRequest(id);
+              setSelectedRequestId(null);
+            }}
+            onViewOffersForRequest={(reqId) => {
+              setOfferRequestFilterId(reqId);
+              setOfferFilter('All');
+              setSelectedRequestId(null);
+              setSelectedOfferId(null);
+              setActiveTab('offers');
+            }}
+          />
+        )}
+
+        {activeTab === 'requests' && !activeRequestDetail && (
           <section className="max-w-3xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -288,7 +475,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                   My Requests
                 </h1>
                 <p className="text-[13px] text-[#6E758A] mt-0.5">
-                  Manage your vehicle sourcing and selling requests.
+                  Manage active, paused, expired, and closed vehicle requests.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -309,95 +496,241 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               </div>
             </div>
 
-            <div className="space-y-3.5">
-              {requests.map((req) => {
-                const isClosed = req.status === 'Closed';
+            {/* Lifecycle Status Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {REQUEST_FILTERS.map((status) => {
+                const active = requestFilter === status;
                 return (
-                  <UniformRequestCard
-                    key={req.id}
-                    title={req.title}
-                    badgeText={req.status}
-                    badgeHighlight={!isClosed}
-                    leftPrimary={req.budgetOrPrice}
-                    leftLabel={req.direction === 'seller' ? 'Asking price' : 'Buyer budget'}
-                    leftSecondary={req.location}
-                    centerValue={req.createdAt}
-                    centerLabel="Posted"
-                    rightPrimary={String(
-                      offers.filter((o) => o.requestId === req.id).length || offers.length
-                    )}
-                    rightLabel="Offers"
-                    rightSecondary={req.direction === 'seller' ? 'Sell My Car' : 'Find a Car'}
-                    verified
-                    verifiedLabel="Verified"
-                    footerBold={req.location}
-                    footerMuted={req.direction === 'seller' ? 'Seller request' : 'Buyer request'}
-                    secondaryAction={
-                      !isClosed ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            requestConfirmation({
-                              kind: 'close-request',
-                              tone: 'danger',
-                              title: 'Close this vehicle request?',
-                              description: `Closing ${req.title} stops new agent offers from arriving. Existing connections remain accessible.`,
-                              details: [
-                                { label: 'Request', value: req.title },
-                                {
-                                  label: req.direction === 'seller' ? 'Asking price' : 'Budget',
-                                  value: req.budgetOrPrice,
-                                },
-                                { label: 'Location', value: req.location },
-                              ],
-                              primaryLabel: 'Confirm & Close',
-                              secondaryLabel: 'Keep Open',
-                              onConfirm: async () => {
-                                await new Promise((r) => setTimeout(r, 260));
-                                onCloseRequest(req.id);
-                                return {
-                                  status: 'success',
-                                  success: {
-                                    kind: 'close-request',
-                                    title: 'Vehicle request closed',
-                                    subtitle:
-                                      'Agents will no longer submit new offers on this request.',
-                                    summaryLabel: 'Closed request',
-                                    summaryTitle: req.title,
-                                    summarySubtitle: `${req.budgetOrPrice} · ${req.location}`,
-                                    primaryLabel: 'Done',
-                                    onPrimary: closeAll,
-                                  },
-                                };
-                              },
-                            })
-                          }
-                          className="text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer whitespace-nowrap"
-                        >
-                          Close request
-                        </button>
-                      ) : undefined
-                    }
-                    ctaLabel={isClosed ? 'Closed' : 'View offers'}
-                    ctaHighlight={!isClosed}
-                    onCtaClick={isClosed ? undefined : () => setActiveTab('offers')}
-                  />
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setRequestFilter(status)}
+                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0F1633] text-white'
+                        : 'bg-white border border-[#E7EAF2] text-[#6E758A] hover:text-[#0F1633]'
+                    }`}
+                  >
+                    {status}
+                  </button>
                 );
               })}
             </div>
+
+            {filteredRequests.length === 0 ? (
+              <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
+                <p className="text-[14px] font-semibold text-[#0F1633]">
+                  No {requestFilter === 'All' ? '' : requestFilter.toLowerCase() + ' '}
+                  requests
+                </p>
+                <p className="text-[12.5px] text-[#6E758A]">
+                  Create a buyer request or submit a vehicle to sell.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {filteredRequests.map((req) => {
+                  const reqOffersCount = offers.filter(
+                    (o) => o.requestId === req.id
+                  ).length;
+                  const badgeLabel =
+                    req.status === 'Active' && req.approachingExpiry
+                      ? 'Expiring soon'
+                      : req.status;
+
+                  return (
+                    <UniformRequestCard
+                      key={req.id}
+                      title={req.title}
+                      badgeText={badgeLabel}
+                      badgeHighlight={
+                        req.status === 'Active' && !req.approachingExpiry
+                      }
+                      leftPrimary={req.budgetOrPrice}
+                      leftLabel={
+                        req.direction === 'seller' ? 'Asking price' : 'Buyer budget'
+                      }
+                      leftSecondary={req.location}
+                      centerValue={req.expiresAtLabel}
+                      centerLabel="Validity"
+                      rightPrimary={String(reqOffersCount)}
+                      rightLabel="Offers"
+                      rightSecondary={
+                        req.direction === 'seller' ? 'Sell My Car' : 'Find a Car'
+                      }
+                      verified
+                      verifiedLabel="Verified"
+                      footerBold={req.location}
+                      footerMuted={req.refCode || req.createdAt}
+                      secondaryAction={
+                        req.status === 'Expired' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestConfirmation({
+                                kind: 'renew-request',
+                                title: 'Renew expired request?',
+                                description: `Reopen ${req.title} as Active for 7 days.`,
+                                primaryLabel: 'Renew 7 Days',
+                                secondaryLabel: 'Cancel',
+                                onConfirm: async () => {
+                                  await new Promise((r) => setTimeout(r, 220));
+                                  onRenewRequest(req.id, 7);
+                                  return {
+                                    status: 'success',
+                                    success: {
+                                      kind: 'renew-request',
+                                      title: 'Request renewed',
+                                      subtitle: `${req.title} is Active for 7 days.`,
+                                      summaryLabel: 'Renewed request',
+                                      summaryTitle: req.title,
+                                      summarySubtitle: `${req.budgetOrPrice} · ${req.location}`,
+                                      primaryLabel: 'Done',
+                                      onPrimary: closeAll,
+                                    },
+                                  };
+                                },
+                              })
+                            }
+                            className="text-[12px] font-semibold text-[#118C5B] hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            Renew
+                          </button>
+                        ) : req.status === 'Paused' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              requestConfirmation({
+                                kind: 'reactivate-request',
+                                title: 'Reactivate request?',
+                                description: `${req.title} will become Active and accept new offers.`,
+                                primaryLabel: 'Reactivate',
+                                secondaryLabel: 'Cancel',
+                                onConfirm: async () => {
+                                  await new Promise((r) => setTimeout(r, 220));
+                                  onReactivateRequest(req.id);
+                                  return {
+                                    status: 'success',
+                                    success: {
+                                      kind: 'reactivate-request',
+                                      title: 'Request reactivated',
+                                      subtitle: 'Your request is Active again.',
+                                      primaryLabel: 'Done',
+                                      onPrimary: closeAll,
+                                    },
+                                  };
+                                },
+                              })
+                            }
+                            className="text-[12px] font-semibold text-[#118C5B] hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            Reactivate
+                          </button>
+                        ) : undefined
+                      }
+                      ctaLabel="Manage"
+                      ctaHighlight={req.status === 'Active'}
+                      onCtaClick={() => setSelectedRequestId(req.id)}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
-        {/* PERSONALISED OFFERS & COMPARISON */}
-        {activeTab === 'offers' && (
+        {/* PERSONALISED OFFERS & OFFER DETAILS */}
+        {activeTab === 'offers' && activeOfferDetail && (
+          <OfferDetailsAndNegotiation
+            offer={
+              {
+                id: activeOfferDetail.id,
+                refCode: activeOfferDetail.refCode,
+                requestId: activeOfferDetail.requestId,
+                requestRefCode: activeOfferDetail.requestId.toUpperCase(),
+                requestTitle:
+                  activeOfferDetail.requestTitle || activeOfferDetail.title,
+                direction: activeOfferDetail.direction,
+                location: activeOfferDetail.location,
+                title: activeOfferDetail.title,
+                summary: activeOfferDetail.summary,
+                sourcingMethod: activeOfferDetail.sourcingMethod,
+                proposedPrice: activeOfferDetail.vehicleOrPlanPrice,
+                proposedCommission: activeOfferDetail.proposedFee,
+                commissionPayer:
+                  activeOfferDetail.commissionPayer ||
+                  (activeOfferDetail.direction === 'seller'
+                    ? 'Seller'
+                    : 'Buyer'),
+                terms: activeOfferDetail.terms,
+                timeline: activeOfferDetail.timeline,
+                submittedAt: activeOfferDetail.submittedAt || 'Recently',
+                counterpartyName: activeOfferDetail.agentName,
+                counterpartyBadge: activeOfferDetail.agentBadge,
+                counterpartyRoleLabel: 'Verified Agent',
+                status: activeOfferDetail.status,
+                awaitingActionFrom: activeOfferDetail.awaitingActionFrom,
+                negotiationHistory: activeOfferDetail.negotiationHistory,
+              } satisfies OfferDetailModel
+            }
+            viewerRole="requester"
+            hasConnection={connections.length > 0}
+            onBack={() => setSelectedOfferId(null)}
+            onAcceptOffer={() => triggerOfferAgreement(activeOfferDetail)}
+            onDeclineOffer={() => onDeclineOffer(activeOfferDetail.id)}
+            onWithdrawOffer={() => onWithdrawOffer(activeOfferDetail.id)}
+            onSubmitCounteroffer={(payload) =>
+              onCounterOffer(activeOfferDetail.id, payload)
+            }
+            onViewConnection={() => {
+              setSelectedOfferId(null);
+              setActiveTab('connections');
+            }}
+          />
+        )}
+
+        {activeTab === 'offers' && !activeOfferDetail && (
           <section className="max-w-3xl space-y-4">
-            <div>
-              <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
-                Personalised Offers
-              </h1>
-              <p className="text-[13px] text-[#6E758A] mt-0.5">
-                Compare verified agent proposals, review terms, and accept when ready to connect.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
+                  Personalised Offers
+                </h1>
+                <p className="text-[13px] text-[#6E758A] mt-0.5">
+                  Review agent proposals, counteroffer terms, or accept to connect.
+                </p>
+              </div>
+              {filterRequestLabel && (
+                <button
+                  type="button"
+                  onClick={() => setOfferRequestFilterId(null)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E8FAF3] border border-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold cursor-pointer"
+                >
+                  <span>{filterRequestLabel}</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {OFFER_FILTERS.map((f) => {
+                const active = offerFilter === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setOfferFilter(f)}
+                    className={`px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0F1633] text-white'
+                        : 'bg-white border border-[#E7EAF2] text-[#6E758A] hover:text-[#0F1633]'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                );
+              })}
             </div>
 
             {comparedOffers.length >= 2 && (
@@ -420,15 +753,21 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                       key={co.id}
                       className="rounded-xl bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12.5px] space-y-1.5"
                     >
-                      <div className="font-semibold text-[#0F1633]">{co.agentName}</div>
+                      <div className="font-semibold text-[#0F1633]">
+                        {co.agentName}
+                      </div>
                       <div className="text-[#0F1633]">{co.title}</div>
                       <div className="flex justify-between pt-1 border-t border-[#E7EAF2]">
                         <span className="text-[#6E758A]">Price</span>
-                        <span className="font-semibold tabular-nums">{co.vehicleOrPlanPrice}</span>
+                        <span className="font-semibold tabular-nums">
+                          {co.vehicleOrPlanPrice}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-[#6E758A]">Fee</span>
-                        <span className="font-semibold tabular-nums">{co.proposedFee}</span>
+                        <span className="font-semibold tabular-nums">
+                          {co.proposedFee}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-[#6E758A]">Timeline</span>
@@ -440,32 +779,73 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               </div>
             )}
 
-            <div className="space-y-3.5">
-              {offers.map((offer) => {
-                const isCompared = compareIds.includes(offer.id);
-                const isAccepted = offer.status === 'Accepted';
-                const isDeclined = offer.status === 'Declined';
-                return (
-                  <UniformRequestCard
-                    key={offer.id}
-                    title={offer.title}
-                    badgeText={offer.status}
-                    badgeHighlight={isAccepted}
-                    leftPrimary={offer.vehicleOrPlanPrice}
-                    leftLabel={offer.direction === 'seller' ? 'Target price' : 'Offer price'}
-                    leftSecondary={offer.location}
-                    centerValue={offer.timeline}
-                    centerLabel="Turnaround"
-                    rightPrimary={offer.proposedFee}
-                    rightLabel="Commission"
-                    rightSecondary="On completion"
-                    verified
-                    verifiedLabel="Verified"
-                    footerBold={offer.agentName}
-                    footerMuted={offer.location}
-                    secondaryAction={
-                      !isAccepted && !isDeclined ? (
-                        <div className="flex items-center gap-3">
+            {filteredOffers.length === 0 ? (
+              <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
+                <div className="text-[15px] font-semibold text-[#0F1633]">
+                  No available offers
+                </div>
+                <p className="text-[12.5px] text-[#6E758A] max-w-sm mx-auto">
+                  {offerRequestFilterId
+                    ? 'There are no offers yet for this request. Verified agents will appear here once they respond.'
+                    : 'No offers match the selected status filter.'}
+                </p>
+                {(offerRequestFilterId || offerFilter !== 'All') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOfferRequestFilterId(null);
+                      setOfferFilter('All');
+                    }}
+                    className="mt-2 px-5 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium cursor-pointer"
+                  >
+                    Show all offers
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {filteredOffers.map((offer) => {
+                  const isCompared = compareIds.includes(offer.id);
+                  const isAccepted = offer.status === 'Accepted';
+                  const isActionRequired =
+                    offer.status === 'New' ||
+                    offer.status === 'Pending' ||
+                    offer.status === 'Shortlisted' ||
+                    offer.status === 'Counteroffer Received';
+
+                  return (
+                    <UniformRequestCard
+                      key={offer.id}
+                      title={offer.title}
+                      badgeText={offer.status}
+                      badgeHighlight={isAccepted || offer.status === 'Counteroffer Received'}
+                      leftPrimary={offer.vehicleOrPlanPrice}
+                      leftLabel={
+                        offer.direction === 'seller'
+                          ? 'Target price'
+                          : 'Offer price'
+                      }
+                      leftSecondary={offer.location}
+                      centerValue={offer.timeline}
+                      centerLabel={
+                        offer.negotiationHistory &&
+                        offer.negotiationHistory.length > 1
+                          ? `${offer.negotiationHistory.length} rounds`
+                          : 'Turnaround'
+                      }
+                      rightPrimary={offer.proposedFee}
+                      rightLabel="Commission"
+                      rightSecondary={
+                        offer.commissionPayer
+                          ? `Paid by ${offer.commissionPayer}`
+                          : 'On completion'
+                      }
+                      verified
+                      verifiedLabel="Verified"
+                      footerBold={offer.agentName}
+                      footerMuted={offer.refCode || offer.location}
+                      secondaryAction={
+                        isActionRequired ? (
                           <button
                             type="button"
                             onClick={() => toggleCompare(offer.id)}
@@ -477,122 +857,26 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                           >
                             {isCompared ? '✓ Comparing' : '+ Compare'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              requestConfirmation({
-                                kind: 'decline-offer',
-                                tone: 'danger',
-                                title: 'Decline this offer?',
-                                description: `You're about to decline ${offer.agentName}'s offer for ${offer.title}.`,
-                                details: [
-                                  { label: 'Agent', value: offer.agentName },
-                                  { label: 'Proposed price', value: offer.vehicleOrPlanPrice },
-                                  { label: 'Commission', value: offer.proposedFee },
-                                ],
-                                primaryLabel: 'Confirm & Decline',
-                                secondaryLabel: 'Go Back',
-                                onConfirm: async () => {
-                                  await new Promise((r) => setTimeout(r, 260));
-                                  onDeclineOffer(offer.id);
-                                  return {
-                                    status: 'success',
-                                    success: {
-                                      kind: 'decline-offer',
-                                      title: 'Offer declined',
-                                      subtitle: `${offer.agentName} will be notified that you chose not to proceed.`,
-                                      summaryLabel: 'Declined offer',
-                                      summaryTitle: offer.title,
-                                      summarySubtitle: `${offer.agentName} · ${offer.vehicleOrPlanPrice}`,
-                                      primaryLabel: 'Back to Offers',
-                                      onPrimary: closeAll,
-                                    },
-                                  };
-                                },
-                              })
-                            }
-                            className="text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer whitespace-nowrap"
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      ) : undefined
-                    }
-                    ctaLabel={
-                      isAccepted
-                        ? 'Connection'
-                        : isDeclined
-                        ? 'Declined'
-                        : 'Accept offer'
-                    }
-                    ctaHighlight={isAccepted}
-                    onCtaClick={
-                      isDeclined
-                        ? undefined
-                        : () => {
-                            if (isAccepted) {
-                              setActiveTab('connections');
-                              return;
-                            }
-                            openOfferAgreement(
-                              {
-                                offerId: offer.id,
-                                referenceId: offer.requestId.toUpperCase(),
-                                vehicleTitle: offer.title,
-                                requestDetails: offer.summary,
-                                location: offer.location,
-                                proposedPrice: offer.vehicleOrPlanPrice,
-                                agreedCommission: offer.proposedFee,
-                                commissionPayer:
-                                  offer.direction === 'seller' ? 'Seller' : 'Buyer',
-                                commissionPayableWhen:
-                                  offer.terms ||
-                                  'Upon completion of vehicle sale and handover',
-                                requesterName:
-                                  session.fullName ||
-                                  (offer.direction === 'seller'
-                                    ? 'Verified Seller'
-                                    : 'Verified Buyer'),
-                                requesterPhone: session.phone,
-                                agentName: offer.agentName,
-                                agentPhone: offer.agentPhone,
-                                actorRole: 'requester',
-                                direction: offer.direction,
-                              },
-                              () => {
-                                onAcceptOffer(offer);
-                                showSuccess({
-                                  kind: 'accept-offer',
-                                  title: 'Offer accepted & connected!',
-                                  heroValue: offer.vehicleOrPlanPrice,
-                                  subtitle: `Your Offer Acceptance Agreement is recorded and you're now connected with ${offer.agentName}.`,
-                                  summaryLabel: 'Connected agent',
-                                  summaryTitle: offer.agentName,
-                                  summarySubtitle: `${offer.title} · ${offer.location}`,
-                                  details: [
-                                    {
-                                      label: 'Agreed commission',
-                                      value: offer.proposedFee,
-                                      highlight: true,
-                                    },
-                                    { label: 'Phone', value: offer.agentPhone },
-                                  ],
-                                  primaryLabel: 'View Connections',
-                                  onPrimary: () => {
-                                    closeAll();
-                                    setActiveTab('connections');
-                                  },
-                                  secondaryLabel: 'Stay on Offers',
-                                  onSecondary: closeAll,
-                                });
-                              }
-                            );
-                          }
-                    }
-                  />
-                );
-              })}
-            </div>
+                        ) : undefined
+                      }
+                      ctaLabel={
+                        offer.status === 'Counteroffer Received'
+                          ? 'Respond'
+                          : isActionRequired
+                          ? 'Review offer'
+                          : isAccepted
+                          ? 'View terms'
+                          : 'View details'
+                      }
+                      ctaHighlight={
+                        isAccepted || offer.status === 'Counteroffer Received'
+                      }
+                      onCtaClick={() => setSelectedOfferId(offer.id)}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
@@ -635,7 +919,8 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                           {conn.title}
                         </h3>
                         <div className="text-[12.5px] text-[#6E758A] mt-0.5">
-                          {conn.partyName} · {conn.location} · Agreed fee {conn.agreedFee}
+                          {conn.partyName} · {conn.location} · Agreed fee{' '}
+                          {conn.agreedFee}
                         </div>
                       </div>
                       <span className="px-3 py-1 rounded-full bg-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold whitespace-nowrap">
@@ -765,7 +1050,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                           </>
                         )}
                         <span className="text-[11px] text-[#6E758A]">
-                          {conn.cancelled ? 'Cancelled' : conn.confirmationState}
+                          {conn.cancelled
+                            ? 'Cancelled'
+                            : conn.confirmationState}
                         </span>
                       </div>
                     </div>
@@ -816,7 +1103,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             >
               <span
                 className={`relative w-7 h-7 rounded-full flex items-center justify-center ${
-                  isActive ? 'bg-[#66F7C2] text-[#0F1633]' : 'text-[#6E758A]'
+                  isActive
+                    ? 'bg-[#66F7C2] text-[#0F1633]'
+                    : 'text-[#6E758A]'
                 }`}
               >
                 {renderMobileIcon(item.id)}
@@ -829,7 +1118,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               </span>
               <span
                 className={`text-[10px] truncate max-w-full ${
-                  isActive ? 'font-semibold text-[#0F1633]' : 'font-medium text-[#6E758A]'
+                  isActive
+                    ? 'font-semibold text-[#0F1633]'
+                    : 'font-medium text-[#6E758A]'
                 }`}
               >
                 {item.id === 'requests'

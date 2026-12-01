@@ -19,6 +19,7 @@ import {
   ActionSuccessCard,
   useActionFeedback,
 } from '../feedback/ActionFeedback';
+import { RequestStatusPill } from '../requests/RequestDetailAndEdit';
 
 type JourneyStage = 'details' | 'submit' | 'success';
 
@@ -408,6 +409,9 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   /* ------------------------------------------------------------------------ */
   /* STAGE 1: OPPORTUNITY DETAILS PAGE                                        */
   /* ------------------------------------------------------------------------ */
+  const requestStatus = opportunity.status || 'Active';
+  const isAcceptingOffers = requestStatus === 'Active';
+
   return (
     <section className="max-w-2xl mx-auto space-y-4 pb-24 sm:pb-8">
       {/* Header */}
@@ -442,6 +446,37 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         </button>
       </div>
 
+      {/* Lifecycle / Expiry Banner */}
+      {!isAcceptingOffers && (
+        <div
+          className={`rounded-[18px] border px-4 py-3 text-[12.5px] ${
+            requestStatus === 'Closed'
+              ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+              : requestStatus === 'Paused'
+              ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+              : 'bg-[#EEF0F6] border-[#DCE0EE] text-[#4C5570]'
+          }`}
+        >
+          <strong className="text-[#0F1633]">
+            Request {requestStatus.toLowerCase()}:
+          </strong>{' '}
+          New offers cannot be submitted while this request is{' '}
+          {requestStatus.toLowerCase()}.
+        </div>
+      )}
+
+      {isAcceptingOffers && opportunity.approachingExpiry && (
+        <div className="rounded-[18px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 text-[12.5px] text-[#92400E] flex items-center gap-2">
+          <Clock className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>Expiring soon:</strong>{' '}
+            {opportunity.expiresAtLabel ||
+              `${opportunity.timeframeDays} days remaining`}
+            . Submit your offer before validity ends.
+          </span>
+        </div>
+      )}
+
       {/* Opportunity Summary Card (Homepage card language) */}
       <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 shadow-[0_1px_3px_rgba(15,22,51,0.03)] space-y-4">
         <div className="flex items-center justify-between gap-3">
@@ -451,9 +486,10 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
               {opportunity.title}
             </h2>
           </div>
-          <span className="px-3 py-1 rounded-full bg-[#E8FAF3] text-[#118C5B] text-[11.5px] font-semibold shrink-0">
-            Active
-          </span>
+          <RequestStatusPill
+            status={requestStatus}
+            approachingExpiry={opportunity.approachingExpiry}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-4 bg-[#F8F9FC] rounded-[16px] p-4">
@@ -486,7 +522,8 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           </span>
           <span className="inline-flex items-center gap-1.5 tabular-nums">
             <Clock className="w-3.5 h-3.5" />
-            {opportunity.timeframeDays} days remaining
+            {opportunity.expiresAtLabel ||
+              `${opportunity.timeframeDays} days remaining`}
           </span>
           <span className="px-2.5 py-0.5 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[11px] font-semibold uppercase">
             {opportunity.category}
@@ -571,9 +608,9 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           </span>
         </div>
         <div>
-          <span className="text-[#6E758A] block">Time remaining</span>
+          <span className="text-[#6E758A] block">Validity</span>
           <span className="font-semibold text-[#0F1633] tabular-nums">
-            {opportunity.timeframeDays} days
+            {opportunity.expiresAtLabel || `${opportunity.timeframeDays} days`}
           </span>
         </div>
         <div>
@@ -584,7 +621,19 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         </div>
         <div>
           <span className="text-[#6E758A] block">Status</span>
-          <span className="font-semibold text-[#118C5B]">Active</span>
+          <span
+            className={`font-semibold ${
+              requestStatus === 'Active'
+                ? 'text-[#118C5B]'
+                : requestStatus === 'Paused'
+                ? 'text-[#B45309]'
+                : requestStatus === 'Closed'
+                ? 'text-[#B91C1C]'
+                : 'text-[#6E758A]'
+            }`}
+          >
+            {requestStatus}
+          </span>
         </div>
       </div>
 
@@ -598,6 +647,14 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           >
             <CheckCircle2 className="w-4 h-4 text-[#66F7C2]" />
             Offer already sent ({existingOffer.status}) · View in My Offers
+          </button>
+        ) : !isAcceptingOffers ? (
+          <button
+            type="button"
+            disabled
+            className="w-full py-3.5 px-6 rounded-full bg-[#EEF0F6] text-[#6E758A] text-[13.5px] font-semibold cursor-not-allowed"
+          >
+            Offers unavailable ({requestStatus})
           </button>
         ) : (
           <button

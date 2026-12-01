@@ -41,6 +41,30 @@ const floatingCardVariants: Variants = {
   },
 };
 
+const tileGridVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.08,
+      delayChildren: 0.2,
+    },
+  },
+};
+
+const tileItemVariants: Variants = {
+  hidden: { opacity: 0, y: 14, scale: 0.96 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      duration: 0.48,
+      ease: EASE_OUT_EXPO,
+    },
+  },
+};
+
 const SIDE_TILES = [
   {
     id: 'tile-buyer',
@@ -130,10 +154,18 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
           </div>
 
           {/* Right Vertical Stack (4 participant / vehicle tiles) */}
-          <div className="grid grid-cols-4 md:grid-cols-1 gap-2 sm:gap-2.5">
+          <motion.div
+            layout
+            variants={tileGridVariants}
+            initial="hidden"
+            animate="visible"
+            className="grid grid-cols-4 md:grid-cols-1 gap-2 sm:gap-2.5"
+          >
             {SIDE_TILES.map((tile) => (
-              <div
+              <motion.div
                 key={tile.id}
+                layout
+                variants={tileItemVariants}
                 className="relative rounded-[14px] overflow-hidden bg-[#E7EAF2] aspect-square md:aspect-auto md:flex-1 min-h-[72px] md:min-h-[90px]"
               >
                 <img
@@ -149,14 +181,15 @@ export const HeroShowcase: React.FC<HeroShowcaseProps> = ({
                 <span className="hidden sm:block absolute bottom-1.5 left-2 right-2 text-left text-[10.5px] font-medium text-white truncate">
                   {tile.caption}
                 </span>
-              </div>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </div>
       </motion.div>
 
       {/* FLOATING EDGE CARDS (mirrors the template's tilted edge overlays) */}
       <motion.div
+        layout
         variants={floatingContainerVariants}
         initial="hidden"
         animate="visible"

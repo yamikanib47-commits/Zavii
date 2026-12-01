@@ -1,8 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowLeft,
-  ArrowRight,
   Check,
   CheckCircle2,
   Flag,
@@ -25,32 +23,22 @@ import {
   useActionFeedback,
 } from '../feedback/ActionFeedback';
 import { useLegal } from '../../context/LegalContext';
+import {
+  CounterofferPayload,
+  OfferDetailModel,
+  OfferDetailsAndNegotiation,
+} from '../offers/OfferDetailsAndNegotiation';
 
 const OFFER_STATUS_FILTERS: ('All' | OfferStatus)[] = [
   'All',
   'Pending',
+  'Counteroffer Received',
+  'Counteroffer Sent',
   'Accepted',
   'Declined',
   'Withdrawn',
   'Expired',
 ];
-
-const OfferStatusPill: React.FC<{ status: OfferStatus }> = ({ status }) => {
-  const styles: Record<OfferStatus, string> = {
-    Pending: 'bg-[#FEF3C7] text-[#B45309]',
-    Accepted: 'bg-[#66F7C2] text-[#0F1633]',
-    Declined: 'bg-[#FEE2E2] text-[#B91C1C]',
-    Withdrawn: 'bg-[#EEF0F6] text-[#4C5570]',
-    Expired: 'bg-[#EEF0F6] text-[#6E758A]',
-  };
-  return (
-    <span
-      className={`inline-flex items-center px-3 py-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap ${styles[status]}`}
-    >
-      {status}
-    </span>
-  );
-};
 
 /* -------------------------------------------------------------------------- */
 /* Section 6: "It's a Connection!" Success View                               */
@@ -101,7 +89,9 @@ interface MyOffersWorkspaceProps {
   offers: AgentOffer[];
   connections: AgentConnection[];
   onAcceptOfferToConnection: (offer: AgentOffer) => AgentConnection;
+  onDeclineOffer: (offerId: string) => void;
   onWithdrawOffer: (offerId: string) => void;
+  onCounterOffer: (offerId: string, payload: CounterofferPayload) => void;
   onOpenConnectionDetails: (connection: AgentConnection) => void;
   onBackToOpportunities: () => void;
 }
@@ -110,15 +100,16 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   offers,
   connections,
   onAcceptOfferToConnection,
+  onDeclineOffer,
   onWithdrawOffer,
+  onCounterOffer,
   onOpenConnectionDetails,
   onBackToOpportunities,
 }) => {
   const [filter, setFilter] = useState<'All' | OfferStatus>('All');
-  const [selectedOffer, setSelectedOffer] = useState<AgentOffer | null>(null);
+  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [createdConnection, setCreatedConnection] =
     useState<AgentConnection | null>(null);
-  const { requestConfirmation, closeAll } = useActionFeedback();
   const { openOfferAgreement } = useLegal();
 
   const filteredOffers = useMemo(() => {
@@ -126,202 +117,106 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
     return offers.filter((o) => o.status === filter);
   }, [offers, filter]);
 
+  const liveOffer = useMemo(
+    () => offers.find((o) => o.id === selectedOfferId) || null,
+    [offers, selectedOfferId]
+  );
+
   if (createdConnection) {
     return (
       <ConnectionCreatedScreen
         connection={createdConnection}
         onViewConnection={(conn) => {
           setCreatedConnection(null);
-          setSelectedOffer(null);
+          setSelectedOfferId(null);
           onOpenConnectionDetails(conn);
         }}
         onBackToOffers={() => {
           setCreatedConnection(null);
-          setSelectedOffer(null);
+          setSelectedOfferId(null);
         }}
       />
     );
   }
 
-  /* Offer Details Page */
-  if (selectedOffer) {
-    const liveOffer =
-      offers.find((o) => o.id === selectedOffer.id) || selectedOffer;
-    const linkedConn = connections.find((c) => c.title === liveOffer.requestTitle);
+  /* Dedicated Agent Offer Details Page */
+  if (liveOffer) {
+    const linkedConn = connections.find(
+      (c) => c.title === liveOffer.requestTitle
+    );
+
+    const detailModel: OfferDetailModel = {
+      id: liveOffer.id,
+      refCode: liveOffer.refCode,
+      requestId: liveOffer.requestId,
+      requestRefCode: liveOffer.requestRefCode,
+      requestTitle: liveOffer.requestTitle,
+      direction: liveOffer.direction,
+      location: liveOffer.location,
+      title: liveOffer.requestTitle,
+      summary: liveOffer.proposedVehicleOrPlan,
+      sourcingMethod: liveOffer.sourcingMethod,
+      proposedPrice: liveOffer.proposedPrice || 'Agreed budget',
+      proposedCommission: liveOffer.proposedFee,
+      commissionPayer:
+        liveOffer.commissionPayer ||
+        (liveOffer.direction === 'seller' ? 'Seller' : 'Buyer'),
+      terms: 'Payable upon completion of vehicle transaction',
+      submittedAt: liveOffer.submittedAt,
+      message: liveOffer.message,
+      counterpartyName: liveOffer.requesterName || 'Verified Member',
+      counterpartyRoleLabel:
+        liveOffer.direction === 'seller' ? 'Seller' : 'Buyer',
+      status: liveOffer.status,
+      awaitingActionFrom: liveOffer.awaitingActionFrom,
+      negotiationHistory: liveOffer.negotiationHistory,
+    };
+
+    const triggerAgreement = () =>
+      openOfferAgreement(
+        {
+          offerId: liveOffer.id,
+          referenceId: liveOffer.refCode || liveOffer.id.toUpperCase(),
+          vehicleTitle: liveOffer.requestTitle,
+          requestDetails:
+            liveOffer.sourcingMethod || liveOffer.proposedVehicleOrPlan,
+          location: liveOffer.location,
+          proposedPrice: liveOffer.proposedPrice || 'Agreed budget',
+          agreedCommission: liveOffer.proposedFee,
+          commissionPayer:
+            liveOffer.commissionPayer ||
+            (liveOffer.direction === 'seller' ? 'Seller' : 'Buyer'),
+          commissionPayableWhen:
+            'Upon completion of vehicle sale and handover',
+          requesterName: liveOffer.requesterName || 'Verified Member',
+          requesterPhone: liveOffer.requesterPhone,
+          agentName: 'Mwansa Auto Connect',
+          actorRole: 'agent',
+          direction: liveOffer.direction,
+        },
+        () => {
+          const conn = onAcceptOfferToConnection(liveOffer);
+          setCreatedConnection(conn);
+        }
+      );
 
     return (
-      <section className="max-w-2xl mx-auto space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setSelectedOffer(null)}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to My Offers
-          </button>
-          <span className="text-[11.5px] font-semibold text-[#6E758A] tabular-nums">
-            {liveOffer.refCode || liveOffer.id.toUpperCase()}
-          </span>
-        </div>
-
-        <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11.5px] font-medium text-[#6E758A]">
-                {liveOffer.requestRefCode || 'Request'} · {liveOffer.location}
-              </div>
-              <h1 className="text-[20px] font-semibold text-[#0F1633] mt-0.5">
-                {liveOffer.requestTitle}
-              </h1>
-            </div>
-            <OfferStatusPill status={liveOffer.status} />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[#F8F9FC] border border-[#E7EAF2] p-4">
-            <div>
-              <span className="text-[11px] text-[#6E758A] block">Proposed price</span>
-              <span className="text-[20px] font-semibold text-[#0F1633] tabular-nums">
-                {liveOffer.proposedPrice || 'Agreed budget'}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-[11px] text-[#6E758A] block">Commission</span>
-              <span className="text-[20px] font-semibold text-[#118C5B] tabular-nums">
-                {liveOffer.proposedFee}
-              </span>
-            </div>
-          </div>
-
-          <dl className="space-y-2.5 text-[13px]">
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Sourcing method</dt>
-              <dd className="font-medium text-[#0F1633] text-right">
-                {liveOffer.sourcingMethod || liveOffer.proposedVehicleOrPlan}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Submitted</dt>
-              <dd className="font-medium text-[#0F1633]">{liveOffer.submittedAt}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Requester</dt>
-              <dd className="font-medium text-[#0F1633]">
-                {liveOffer.requesterName || 'Verified Member'}
-              </dd>
-            </div>
-          </dl>
-
-          {liveOffer.message && (
-            <div className="rounded-[14px] bg-[#F8F9FC] p-3.5 text-[12.5px] text-[#4C5570]">
-              <div className="text-[11px] font-semibold text-[#0F1633] mb-0.5">
-                Your message
-              </div>
-              {liveOffer.message}
-            </div>
-          )}
-
-          {liveOffer.status === 'Pending' && (
-            <div className="pt-3 border-t border-[#F0F2F7] space-y-2.5">
-              <button
-                type="button"
-                onClick={() =>
-                  openOfferAgreement(
-                    {
-                      offerId: liveOffer.id,
-                      referenceId: liveOffer.refCode || liveOffer.id.toUpperCase(),
-                      vehicleTitle: liveOffer.requestTitle,
-                      requestDetails:
-                        liveOffer.sourcingMethod || liveOffer.proposedVehicleOrPlan,
-                      location: liveOffer.location,
-                      proposedPrice: liveOffer.proposedPrice || 'Agreed budget',
-                      agreedCommission: liveOffer.proposedFee,
-                      commissionPayer:
-                        liveOffer.direction === 'seller' ? 'Seller' : 'Buyer',
-                      commissionPayableWhen:
-                        'Upon completion of vehicle sale and handover',
-                      requesterName: liveOffer.requesterName || 'Verified Member',
-                      requesterPhone: liveOffer.requesterPhone,
-                      agentName: 'Mwansa Auto Connect',
-                      actorRole: 'agent',
-                      direction: liveOffer.direction,
-                    },
-                    () => {
-                      const conn = onAcceptOfferToConnection(liveOffer);
-                      setCreatedConnection(conn);
-                    }
-                  )
-                }
-                className="w-full py-3 px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
-              >
-                Simulate Requester Acceptance → Create Connection
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  requestConfirmation({
-                    kind: 'withdraw-offer',
-                    tone: 'danger',
-                    title: 'Withdraw your offer?',
-                    description: `You're about to withdraw your offer for ${liveOffer.requestTitle}. The requester will no longer be able to accept it.`,
-                    details: [
-                      {
-                        label: 'Offer reference',
-                        value: liveOffer.refCode || liveOffer.id.toUpperCase(),
-                      },
-                      {
-                        label: 'Proposed price',
-                        value: liveOffer.proposedPrice || 'Agreed budget',
-                      },
-                      { label: 'Credits affected', value: 'None (credits unchanged)' },
-                    ],
-                    primaryLabel: 'Confirm & Withdraw',
-                    secondaryLabel: 'Keep Offer',
-                    onConfirm: async () => {
-                      await new Promise((r) => setTimeout(r, 260));
-                      onWithdrawOffer(liveOffer.id);
-                      return {
-                        status: 'success',
-                        success: {
-                          kind: 'withdraw-offer',
-                          title: 'Offer withdrawn',
-                          subtitle:
-                            'Your offer has been withdrawn and removed from active consideration.',
-                          summaryLabel: 'Withdrawn offer',
-                          summaryTitle: liveOffer.requestTitle,
-                          summarySubtitle: `${liveOffer.refCode || liveOffer.id.toUpperCase()} · ${liveOffer.location}`,
-                          primaryLabel: 'Back to My Offers',
-                          onPrimary: () => {
-                            closeAll();
-                            setSelectedOffer(null);
-                          },
-                        },
-                      };
-                    },
-                  })
-                }
-                className="w-full py-2.5 px-5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[13px] font-semibold cursor-pointer transition-colors"
-              >
-                Withdraw Offer
-              </button>
-              <p className="text-[11px] text-[#8E95A8] text-center">
-                Browsing and submitting offers do not consume connection credits.
-              </p>
-            </div>
-          )}
-
-          {liveOffer.status === 'Accepted' && linkedConn && (
-            <button
-              type="button"
-              onClick={() => onOpenConnectionDetails(linkedConn)}
-              className="w-full py-3 px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              View Connection
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          )}
-        </div>
-      </section>
+      <OfferDetailsAndNegotiation
+        offer={detailModel}
+        viewerRole="agent"
+        hasConnection={Boolean(linkedConn)}
+        onBack={() => setSelectedOfferId(null)}
+        onAcceptOffer={triggerAgreement}
+        onSimulateAcceptance={triggerAgreement}
+        onDeclineOffer={() => onDeclineOffer(liveOffer.id)}
+        onWithdrawOffer={() => onWithdrawOffer(liveOffer.id)}
+        onSubmitCounteroffer={(payload) =>
+          onCounterOffer(liveOffer.id, payload)
+        }
+        onViewConnection={
+          linkedConn ? () => onOpenConnectionDetails(linkedConn) : undefined
+        }
+      />
     );
   }
 
@@ -380,33 +275,44 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {filteredOffers.map((offer) => (
-            <UniformRequestCard
-              key={offer.id}
-              title={offer.requestTitle}
-              badgeText={offer.status}
-              badgeHighlight={offer.status === 'Accepted'}
-              leftPrimary={offer.proposedPrice || offer.proposedFee}
-              leftLabel={offer.proposedPrice ? 'Proposed price' : 'Proposed fee'}
-              leftSecondary={offer.location}
-              centerValue={offer.submittedAt}
-              centerLabel="Submitted"
-              rightPrimary={offer.proposedFee}
-              rightLabel="Commission"
-              rightSecondary={
-                offer.direction === 'seller' ? 'Seller request' : 'Buyer request'
-              }
-              verified
-              verifiedLabel="Verified"
-              footerBold={offer.location}
-              footerMuted={offer.refCode || 'Offer'}
-              ctaLabel={
-                offer.status === 'Pending' ? 'Review offer' : 'View details'
-              }
-              ctaHighlight={offer.status === 'Accepted'}
-              onCtaClick={() => setSelectedOffer(offer)}
-            />
-          ))}
+          {filteredOffers.map((offer) => {
+            const isActionNeeded = offer.status === 'Counteroffer Received';
+            return (
+              <UniformRequestCard
+                key={offer.id}
+                title={offer.requestTitle}
+                badgeText={offer.status}
+                badgeHighlight={offer.status === 'Accepted' || isActionNeeded}
+                leftPrimary={offer.proposedPrice || offer.proposedFee}
+                leftLabel={offer.proposedPrice ? 'Proposed price' : 'Proposed fee'}
+                leftSecondary={offer.location}
+                centerValue={offer.submittedAt}
+                centerLabel={
+                  offer.negotiationHistory && offer.negotiationHistory.length > 1
+                    ? `${offer.negotiationHistory.length} rounds`
+                    : 'Submitted'
+                }
+                rightPrimary={offer.proposedFee}
+                rightLabel="Commission"
+                rightSecondary={
+                  offer.direction === 'seller' ? 'Seller request' : 'Buyer request'
+                }
+                verified
+                verifiedLabel="Verified"
+                footerBold={offer.location}
+                footerMuted={offer.refCode || 'Offer'}
+                ctaLabel={
+                  isActionNeeded
+                    ? 'Respond'
+                    : offer.status === 'Pending'
+                    ? 'Review offer'
+                    : 'View details'
+                }
+                ctaHighlight={offer.status === 'Accepted' || isActionNeeded}
+                onCtaClick={() => setSelectedOfferId(offer.id)}
+              />
+            );
+          })}
         </div>
       )}
     </section>

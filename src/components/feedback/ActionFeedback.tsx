@@ -9,6 +9,7 @@ import React, {
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Ban,
   Car,
@@ -20,8 +21,13 @@ import {
   Gem,
   Link2,
   Loader2,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
+  RotateCcw,
   Send,
   ShieldCheck,
+  Trash2,
   Undo2,
   X,
   XCircle,
@@ -29,6 +35,7 @@ import {
 
 export type ActionFeedbackKind =
   | 'submit-offer'
+  | 'counter-offer'
   | 'accept-offer'
   | 'decline-offer'
   | 'withdraw-offer'
@@ -36,7 +43,12 @@ export type ActionFeedbackKind =
   | 'cancel-connection'
   | 'complete-transaction'
   | 'create-request'
+  | 'edit-request'
+  | 'pause-request'
+  | 'reactivate-request'
+  | 'renew-request'
   | 'close-request'
+  | 'delete-request'
   | 'purchase-membership'
   | 'purchase-credits';
 
@@ -99,6 +111,8 @@ export function getActionIcon(kind: ActionFeedbackKind, className = 'w-5 h-5') {
   switch (kind) {
     case 'submit-offer':
       return <Send className={className} strokeWidth={2} />;
+    case 'counter-offer':
+      return <ArrowLeftRight className={className} strokeWidth={2} />;
     case 'accept-offer':
       return <ShieldCheck className={className} strokeWidth={2} />;
     case 'decline-offer':
@@ -113,8 +127,18 @@ export function getActionIcon(kind: ActionFeedbackKind, className = 'w-5 h-5') {
       return <CheckCircle2 className={className} strokeWidth={2} />;
     case 'create-request':
       return <Car className={className} strokeWidth={2} />;
+    case 'edit-request':
+      return <Pencil className={className} strokeWidth={2} />;
+    case 'pause-request':
+      return <PauseCircle className={className} strokeWidth={2} />;
+    case 'reactivate-request':
+      return <PlayCircle className={className} strokeWidth={2} />;
+    case 'renew-request':
+      return <RotateCcw className={className} strokeWidth={2} />;
     case 'close-request':
       return <FileText className={className} strokeWidth={2} />;
+    case 'delete-request':
+      return <Trash2 className={className} strokeWidth={2} />;
     case 'purchase-membership':
       return <Gem className={className} strokeWidth={2} />;
     case 'purchase-credits':

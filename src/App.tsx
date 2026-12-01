@@ -40,6 +40,7 @@ import {
 import {
   DEFAULT_OPPORTUNITY_FILTERS,
   INITIAL_CONNECTIONS,
+  INITIAL_CONSUMER_CONNECTIONS,
   INITIAL_CONSUMER_OFFERS,
   INITIAL_CONSUMER_REQUESTS,
   INITIAL_OFFERS,
@@ -56,6 +57,7 @@ import {
   ConsumerOffer,
   ConsumerRequest,
   ContextualAuthReason,
+  NegotiationEntry,
   OpportunityFilters,
   OpportunityRequest,
   RequestDirection,
@@ -64,6 +66,7 @@ import {
   SourcingMethod,
   WorkspaceTab,
 } from './types/leads';
+import { CounterofferPayload } from './components/offers/OfferDetailsAndNegotiation';
 import {
   countActiveFilters,
   filterOpportunities,
@@ -134,7 +137,9 @@ function ZaviiWorkspace({
   setView,
   onLogout,
 }: ZaviiWorkspaceProps) {
-  const [opportunities] = useState<OpportunityRequest[]>(INITIAL_OPPORTUNITIES);
+  const [opportunities, setOpportunities] = useState<OpportunityRequest[]>(
+    INITIAL_OPPORTUNITIES
+  );
   const [offers, setOffers] = useState<AgentOffer[]>(INITIAL_OFFERS);
   const [connections, setConnections] = useState<AgentConnection[]>(INITIAL_CONNECTIONS);
   const [credits, setCredits] = useState<number>(8);
@@ -159,7 +164,9 @@ function ZaviiWorkspace({
   const [consumerOffers, setConsumerOffers] = useState<ConsumerOffer[]>(
     INITIAL_CONSUMER_OFFERS
   );
-  const [consumerConnections, setConsumerConnections] = useState<AgentConnection[]>([]);
+  const [consumerConnections, setConsumerConnections] = useState<AgentConnection[]>(
+    INITIAL_CONSUMER_CONNECTIONS
+  );
 
   // Modal states
   const [showFiltersPage, setShowFiltersPage] = useState(false);
@@ -212,19 +219,39 @@ function ZaviiWorkspace({
   const handleBuyerRequestComplete = (draft: BuyerRequestDraft) => {
     const phone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
     const reqId = `creq-${Date.now()}`;
+    const refCode = `REQ-LSK-${Math.floor(2100 + Math.random() * 899)}`;
+    const parsedDays = Number(draft.timeframeDays.replace(/[^0-9]/g, '')) || 7;
+    const reqTitle = `${draft.makeModel} wanted`;
     const newReq: ConsumerRequest = {
       id: reqId,
+      refCode,
       direction: 'buyer',
-      title: `${draft.makeModel} wanted`,
+      title: reqTitle,
       summary: `${draft.yearFrom} · ${draft.transmission} · ${draft.fuel} · ${draft.city}`,
-      budgetOrPrice: `Up to ${draft.budgetAmount}`,
+      budgetOrPrice: draft.budgetAmount,
       location: draft.city,
-      status: 'Offers received',
+      status: 'Active',
+      statusSubLabel: 'Offers received',
       createdAt: 'Just now',
+      makeModel: draft.makeModel,
+      category: draft.category,
+      yearFrom: draft.yearFrom,
+      transmission: draft.transmission,
+      fuel: draft.fuel,
+      mileage: draft.mileagePreference || 'Any',
+      colour: draft.colourPreference || 'Any',
+      area: draft.city,
+      timeframeDays: parsedDays,
+      remainingHours: parsedDays * 24,
+      expiresAtLabel: parsedDays <= 2 ? `Expires in ${parsedDays * 24}h` : `${parsedDays} days left`,
+      approachingExpiry: parsedDays <= 2,
+      notes: draft.notes || 'Looking for a clean unit with verified documentation.',
     };
     const matchedOffer: ConsumerOffer = {
       id: `coff-${Date.now()}`,
+      refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
       requestId: reqId,
+      requestTitle: reqTitle,
       agentName: 'Mwansa Auto Connect',
       agentBadge: 'Phone + NRC verified',
       location: draft.city,
@@ -232,11 +259,16 @@ function ZaviiWorkspace({
       summary: `Clean unit matching your specs in ${draft.city}. Available for inspection within ${draft.timeframeDays}.`,
       vehicleOrPlanPrice: draft.budgetAmount,
       proposedFee: 'K4,500',
+      commissionPayer: 'Buyer',
       terms: 'Commission due on completion',
       timeline: `Ready in ${draft.timeframeDays}`,
+      submittedAt: 'Just now',
+      sourcingMethod: 'I already have a matching vehicle',
       direction: 'buyer',
       status: 'New',
+      awaitingActionFrom: 'requester',
       agentPhone: '+260 97 123 4567',
+      negotiationHistory: [],
     };
 
     setConsumerRequests((prev) => [newReq, ...prev]);
@@ -260,31 +292,56 @@ function ZaviiWorkspace({
   const handleSellerRequestComplete = (draft: SellerRequestDraft) => {
     const phone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
     const reqId = `creq-${Date.now()}`;
+    const refCode = `REQ-LSK-${Math.floor(2100 + Math.random() * 899)}`;
+    const reqTitle = `${draft.year} ${draft.makeModel} — Sell request`;
     const newReq: ConsumerRequest = {
       id: reqId,
+      refCode,
       direction: 'seller',
-      title: `${draft.year} ${draft.makeModel} — Sell request`,
+      title: reqTitle,
       summary: `${draft.mileage} · ${draft.transmission} · ${draft.area}, ${draft.city}`,
       budgetOrPrice: draft.askingPrice,
       location: draft.city,
-      status: 'Offers received',
+      status: 'Active',
+      statusSubLabel: 'Offers received',
       createdAt: 'Just now',
+      makeModel: draft.makeModel,
+      category: 'sedan',
+      yearFrom: draft.year,
+      transmission: draft.transmission,
+      fuel: draft.fuel,
+      mileage: draft.mileage,
+      colour: 'As pictured',
+      area: draft.area || draft.city,
+      priceFlexibility: draft.priceFlexibility,
+      condition: 'Good',
+      timeframeDays: 7,
+      remainingHours: 168,
+      expiresAtLabel: '7 days left',
+      notes: draft.notes || 'Seller available for accompanied viewings.',
     };
     const matchedProposal: ConsumerOffer = {
       id: `coff-${Date.now()}`,
+      refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
       requestId: reqId,
+      requestTitle: reqTitle,
       agentName: 'Copperbelt Motors Network',
       agentBadge: 'Dealership verified',
       location: draft.city,
       title: `Selling proposal · ${draft.year} ${draft.makeModel}`,
       summary: `Bring vetted cash buyers to ${draft.area}, ${draft.city}. You retain full vehicle control.`,
-      vehicleOrPlanPrice: `${draft.askingPrice} target`,
-      proposedFee: '3.2% commission',
+      vehicleOrPlanPrice: draft.askingPrice,
+      proposedFee: 'K3,200',
+      commissionPayer: 'Seller',
       terms: 'Seller retains vehicle control',
       timeline: 'First viewings in 48h',
+      submittedAt: 'Just now',
+      sourcingMethod: 'I have a potential seller',
       direction: 'seller',
       status: 'New',
+      awaitingActionFrom: 'requester',
       agentPhone: '+260 96 410 8820',
+      negotiationHistory: [],
     };
 
     setConsumerRequests((prev) => [newReq, ...prev]);
@@ -305,9 +362,177 @@ function ZaviiWorkspace({
     setView('consumer-dashboard');
   };
 
+  const syncLinkedOpportunity = (
+    linkedId: string | undefined,
+    patch: Partial<OpportunityRequest>
+  ) => {
+    if (!linkedId) return;
+    setOpportunities((prev) =>
+      prev.map((op) => (op.id === linkedId ? { ...op, ...patch } : op))
+    );
+  };
+
+  const handleUpdateConsumerRequest = (updated: ConsumerRequest) => {
+    setConsumerRequests((prev) =>
+      prev.map((r) => (r.id === updated.id ? updated : r))
+    );
+    syncLinkedOpportunity(updated.linkedOpportunityId, {
+      title: updated.title,
+      budgetDisplay: updated.budgetOrPrice,
+      location: updated.location,
+      area: updated.area ? `${updated.area}, ${updated.location}` : updated.location,
+      timeframeDays: updated.timeframeDays,
+      expiresAtLabel: updated.expiresAtLabel,
+      approachingExpiry: updated.approachingExpiry,
+      note: updated.notes,
+      specs: {
+        transmission: updated.transmission,
+        fuel: updated.fuel,
+        mileage: updated.mileage,
+        colour: updated.colour,
+      },
+    });
+  };
+
+  const handlePauseConsumerRequest = (reqId: string) => {
+    const target = consumerRequests.find((r) => r.id === reqId);
+    setConsumerRequests((prev) =>
+      prev.map((r) =>
+        r.id === reqId
+          ? {
+              ...r,
+              status: 'Paused',
+              approachingExpiry: false,
+              expiresAtLabel: `Paused · ${Math.max(1, r.timeframeDays)} days left`,
+            }
+          : r
+      )
+    );
+    syncLinkedOpportunity(target?.linkedOpportunityId, {
+      status: 'Paused',
+      approachingExpiry: false,
+      expiresAtLabel: `Paused · ${Math.max(1, target?.timeframeDays || 4)} days left`,
+    });
+  };
+
+  const handleReactivateConsumerRequest = (reqId: string) => {
+    const target = consumerRequests.find((r) => r.id === reqId);
+    const days = Math.max(1, target?.timeframeDays || 7);
+    const hours = days * 24;
+    const expiryLabel = days <= 2 ? `Expires in ${hours}h` : `${days} days left`;
+    setConsumerRequests((prev) =>
+      prev.map((r) =>
+        r.id === reqId
+          ? {
+              ...r,
+              status: 'Active',
+              timeframeDays: days,
+              remainingHours: hours,
+              approachingExpiry: hours <= 48,
+              expiresAtLabel: expiryLabel,
+            }
+          : r
+      )
+    );
+    syncLinkedOpportunity(target?.linkedOpportunityId, {
+      status: 'Active',
+      timeframeDays: days,
+      approachingExpiry: hours <= 48,
+      expiresAtLabel: expiryLabel,
+    });
+  };
+
+  const handleRenewConsumerRequest = (reqId: string, days = 7) => {
+    const target = consumerRequests.find((r) => r.id === reqId);
+    const hours = days * 24;
+    const expiryLabel = `${days} days left`;
+    setConsumerRequests((prev) =>
+      prev.map((r) =>
+        r.id === reqId
+          ? {
+              ...r,
+              status: 'Active',
+              timeframeDays: days,
+              remainingHours: hours,
+              approachingExpiry: false,
+              expiresAtLabel: expiryLabel,
+            }
+          : r
+      )
+    );
+    syncLinkedOpportunity(target?.linkedOpportunityId, {
+      status: 'Active',
+      timeframeDays: days,
+      approachingExpiry: false,
+      expiresAtLabel: expiryLabel,
+    });
+  };
+
+  const handleCloseConsumerRequest = (reqId: string) => {
+    const target = consumerRequests.find((r) => r.id === reqId);
+    setConsumerRequests((prev) =>
+      prev.map((r) =>
+        r.id === reqId
+          ? {
+              ...r,
+              status: 'Closed',
+              approachingExpiry: false,
+              expiresAtLabel: 'Closed',
+            }
+          : r
+      )
+    );
+    syncLinkedOpportunity(target?.linkedOpportunityId, {
+      status: 'Closed',
+      approachingExpiry: false,
+      expiresAtLabel: 'Closed by requester',
+    });
+  };
+
+  const handleDeleteConsumerRequest = (reqId: string) => {
+    const target = consumerRequests.find((r) => r.id === reqId);
+    setConsumerRequests((prev) => prev.filter((r) => r.id !== reqId));
+    syncLinkedOpportunity(target?.linkedOpportunityId, {
+      status: 'Closed',
+      expiresAtLabel: 'Removed by owner',
+    });
+  };
+
   const handleAcceptConsumerOffer = (offer: ConsumerOffer) => {
     setConsumerOffers((prev) =>
-      prev.map((o) => (o.id === offer.id ? { ...o, status: 'Accepted' } : o))
+      prev.map((o) => {
+        if (o.id !== offer.id) return o;
+        const existingHistory = o.negotiationHistory || [];
+        const updatedHistory: NegotiationEntry[] =
+          existingHistory.length > 0
+            ? existingHistory.map((entry, idx) =>
+                idx === existingHistory.length - 1
+                  ? { ...entry, status: 'Accepted' }
+                  : entry
+              )
+            : [
+                {
+                  id: `neg-${Date.now()}`,
+                  round: 1,
+                  actor: 'agent',
+                  actorName: o.agentName,
+                  submittedAt: o.submittedAt || 'Today',
+                  proposedPrice: o.vehicleOrPlanPrice,
+                  proposedCommission: o.proposedFee,
+                  commissionPayer:
+                    o.commissionPayer ||
+                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  message: o.summary,
+                  status: 'Accepted',
+                },
+              ];
+        return {
+          ...o,
+          status: 'Accepted',
+          awaitingActionFrom: undefined,
+          negotiationHistory: updatedHistory,
+        };
+      })
     );
     const newConnection: AgentConnection = {
       id: `cconn-${Date.now()}`,
@@ -317,6 +542,7 @@ function ZaviiWorkspace({
       partyName: offer.agentName,
       phone: offer.agentPhone,
       location: offer.location,
+      agreedPrice: offer.vehicleOrPlanPrice,
       agreedFee: offer.proposedFee,
       milestone: 'Connected',
       confirmationState: 'Mutually confirmed',
@@ -327,13 +553,111 @@ function ZaviiWorkspace({
 
   const handleDeclineConsumerOffer = (offerId: string) => {
     setConsumerOffers((prev) =>
-      prev.map((o) => (o.id === offerId ? { ...o, status: 'Declined' } : o))
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const existingHistory = o.negotiationHistory || [];
+        const updatedHistory: NegotiationEntry[] =
+          existingHistory.length > 0
+            ? existingHistory.map((entry, idx) =>
+                idx === existingHistory.length - 1
+                  ? { ...entry, status: 'Declined' }
+                  : entry
+              )
+            : [
+                {
+                  id: `neg-${Date.now()}`,
+                  round: 1,
+                  actor: 'agent',
+                  actorName: o.agentName,
+                  submittedAt: o.submittedAt || 'Today',
+                  proposedPrice: o.vehicleOrPlanPrice,
+                  proposedCommission: o.proposedFee,
+                  commissionPayer: o.commissionPayer,
+                  status: 'Declined',
+                },
+              ];
+        return {
+          ...o,
+          status: 'Declined',
+          awaitingActionFrom: undefined,
+          negotiationHistory: updatedHistory,
+        };
+      })
     );
   };
 
-  const handleCloseConsumerRequest = (reqId: string) => {
-    setConsumerRequests((prev) =>
-      prev.map((r) => (r.id === reqId ? { ...r, status: 'Closed' } : r))
+  const handleWithdrawConsumerOffer = (offerId: string) => {
+    setConsumerOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const existingHistory = o.negotiationHistory || [];
+        const updatedHistory: NegotiationEntry[] = existingHistory.map(
+          (entry, idx) =>
+            idx === existingHistory.length - 1
+              ? { ...entry, status: 'Withdrawn' }
+              : entry
+        );
+        return {
+          ...o,
+          status: 'Withdrawn',
+          awaitingActionFrom: undefined,
+          negotiationHistory: updatedHistory,
+        };
+      })
+    );
+  };
+
+  const handleCounterConsumerOffer = (
+    offerId: string,
+    payload: CounterofferPayload
+  ) => {
+    setConsumerOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const baseHistory: NegotiationEntry[] =
+          o.negotiationHistory && o.negotiationHistory.length > 0
+            ? o.negotiationHistory.map((e) =>
+                e.status === 'Pending' ? { ...e, status: 'Superseded' } : e
+              )
+            : [
+                {
+                  id: `neg-init-${Date.now()}`,
+                  round: 1,
+                  actor: 'agent',
+                  actorName: o.agentName,
+                  submittedAt: o.submittedAt || 'Earlier',
+                  proposedPrice: o.vehicleOrPlanPrice,
+                  proposedCommission: o.proposedFee,
+                  commissionPayer:
+                    o.commissionPayer ||
+                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  message: o.summary,
+                  status: 'Superseded',
+                },
+              ];
+        const nextEntry: NegotiationEntry = {
+          id: `neg-${Date.now()}`,
+          round: baseHistory.length + 1,
+          actor: o.direction === 'seller' ? 'seller' : 'buyer',
+          actorName: 'You',
+          submittedAt: 'Just now',
+          proposedPrice: payload.proposedPrice,
+          proposedCommission: payload.proposedCommission,
+          commissionPayer: payload.commissionPayer,
+          message: payload.message || undefined,
+          status: 'Pending',
+        };
+        return {
+          ...o,
+          vehicleOrPlanPrice: payload.proposedPrice,
+          proposedFee: payload.proposedCommission,
+          commissionPayer: payload.commissionPayer,
+          submittedAt: 'Just now',
+          status: 'Counteroffer Sent',
+          awaitingActionFrom: 'agent',
+          negotiationHistory: [...baseHistory, nextEntry],
+        };
+      })
     );
   };
 
@@ -488,25 +812,142 @@ function ZaviiWorkspace({
       proposedPrice,
       proposedVehicleOrPlan: `${sourcingMethod} · ${proposedPrice}`,
       proposedFee,
+      commissionPayer: opportunity.direction === 'seller' ? 'Seller' : 'Buyer',
       message,
       requesterName: opportunity.requesterName || 'Verified Member',
       requesterPhone: opportunity.requesterPhone || '+260 97 742 8190',
       status: 'Pending',
+      awaitingActionFrom: 'requester',
       submittedAt: 'Just now',
+      negotiationHistory: [],
     };
     setOffers((prev) => [newOffer, ...prev]);
     return newOffer;
   };
 
+  const handleDeclineAgentOffer = (offerId: string) => {
+    setOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const history = (o.negotiationHistory || []).map((entry, idx, arr) =>
+          idx === arr.length - 1 ? { ...entry, status: 'Declined' as const } : entry
+        );
+        return {
+          ...o,
+          status: 'Declined',
+          awaitingActionFrom: undefined,
+          negotiationHistory: history,
+        };
+      })
+    );
+  };
+
   const handleWithdrawAgentOffer = (offerId: string) => {
     setOffers((prev) =>
-      prev.map((o) => (o.id === offerId ? { ...o, status: 'Withdrawn' } : o))
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const history = (o.negotiationHistory || []).map((entry, idx, arr) =>
+          idx === arr.length - 1 ? { ...entry, status: 'Withdrawn' as const } : entry
+        );
+        return {
+          ...o,
+          status: 'Withdrawn',
+          awaitingActionFrom: undefined,
+          negotiationHistory: history,
+        };
+      })
+    );
+  };
+
+  const handleCounterAgentOffer = (
+    offerId: string,
+    payload: CounterofferPayload
+  ) => {
+    setOffers((prev) =>
+      prev.map((o) => {
+        if (o.id !== offerId) return o;
+        const baseHistory: NegotiationEntry[] =
+          o.negotiationHistory && o.negotiationHistory.length > 0
+            ? o.negotiationHistory.map((e) =>
+                e.status === 'Pending' ? { ...e, status: 'Superseded' } : e
+              )
+            : [
+                {
+                  id: `neg-init-${Date.now()}`,
+                  round: 1,
+                  actor: 'agent',
+                  actorName: 'Mwansa Auto Connect (You)',
+                  submittedAt: o.submittedAt || 'Earlier',
+                  proposedPrice: o.proposedPrice || 'Agreed budget',
+                  proposedCommission: o.proposedFee,
+                  commissionPayer:
+                    o.commissionPayer ||
+                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  message: o.message,
+                  status: 'Superseded',
+                },
+              ];
+        const nextEntry: NegotiationEntry = {
+          id: `neg-${Date.now()}`,
+          round: baseHistory.length + 1,
+          actor: 'agent',
+          actorName: 'Mwansa Auto Connect (You)',
+          submittedAt: 'Just now',
+          proposedPrice: payload.proposedPrice,
+          proposedCommission: payload.proposedCommission,
+          commissionPayer: payload.commissionPayer,
+          message: payload.message || undefined,
+          status: 'Pending',
+        };
+        return {
+          ...o,
+          proposedPrice: payload.proposedPrice,
+          proposedFee: payload.proposedCommission,
+          commissionPayer: payload.commissionPayer,
+          message: payload.message || o.message,
+          submittedAt: 'Just now',
+          status: 'Counteroffer Sent',
+          awaitingActionFrom: 'requester',
+          negotiationHistory: [...baseHistory, nextEntry],
+        };
+      })
     );
   };
 
   const handleAcceptOfferToConnection = (offer: AgentOffer): AgentConnection => {
     setOffers((prev) =>
-      prev.map((o) => (o.id === offer.id ? { ...o, status: 'Accepted' } : o))
+      prev.map((o) => {
+        if (o.id !== offer.id) return o;
+        const history =
+          o.negotiationHistory && o.negotiationHistory.length > 0
+            ? o.negotiationHistory.map((entry, idx, arr) =>
+                idx === arr.length - 1
+                  ? { ...entry, status: 'Accepted' as const }
+                  : entry
+              )
+            : [
+                {
+                  id: `neg-${Date.now()}`,
+                  round: 1,
+                  actor: 'agent' as const,
+                  actorName: 'Mwansa Auto Connect (You)',
+                  submittedAt: o.submittedAt,
+                  proposedPrice: o.proposedPrice || 'Agreed budget',
+                  proposedCommission: o.proposedFee,
+                  commissionPayer:
+                    o.commissionPayer ||
+                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  message: o.message,
+                  status: 'Accepted' as const,
+                },
+              ];
+        return {
+          ...o,
+          status: 'Accepted',
+          awaitingActionFrom: undefined,
+          negotiationHistory: history,
+        };
+      })
     );
     const newConn: AgentConnection = {
       id: `conn-${Date.now()}`,
@@ -793,7 +1234,14 @@ function ZaviiWorkspace({
           connections={consumerConnections}
           onAcceptOffer={handleAcceptConsumerOffer}
           onDeclineOffer={handleDeclineConsumerOffer}
+          onWithdrawOffer={handleWithdrawConsumerOffer}
+          onCounterOffer={handleCounterConsumerOffer}
+          onUpdateRequest={handleUpdateConsumerRequest}
+          onPauseRequest={handlePauseConsumerRequest}
+          onReactivateRequest={handleReactivateConsumerRequest}
+          onRenewRequest={handleRenewConsumerRequest}
           onCloseRequest={handleCloseConsumerRequest}
+          onDeleteRequest={handleDeleteConsumerRequest}
           onUpdateMilestone={handleUpdateConsumerMilestone}
           onCompleteTransaction={handleCompleteConsumerTransaction}
           onCancelConnection={handleCancelConsumerConnection}
@@ -1649,7 +2097,9 @@ function ZaviiWorkspace({
             offers={offers}
             connections={connections}
             onAcceptOfferToConnection={handleAcceptOfferToConnection}
+            onDeclineOffer={handleDeclineAgentOffer}
             onWithdrawOffer={handleWithdrawAgentOffer}
+            onCounterOffer={handleCounterAgentOffer}
             onOpenConnectionDetails={(conn) => {
               handleAgentTabSelect('connections');
               setSelectedConnectionId(conn.id);

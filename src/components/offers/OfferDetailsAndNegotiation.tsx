@@ -1,0 +1,844 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Lock,
+  ShieldCheck,
+  Undo2,
+} from 'lucide-react';
+import {
+  CommissionPayer,
+  ConsumerOfferStatus,
+  NegotiationEntry,
+  OfferStatus,
+  SourcingMethod,
+} from '../../types/leads';
+import { useActionFeedback } from '../feedback/ActionFeedback';
+
+export type UnifiedOfferStatus = OfferStatus | ConsumerOfferStatus;
+
+export interface OfferDetailModel {
+  id: string;
+  refCode?: string;
+  requestId: string;
+  requestRefCode?: string;
+  requestTitle: string;
+  direction: 'buyer' | 'seller';
+  location: string;
+  title: string;
+  summary?: string;
+  sourcingMethod?: SourcingMethod;
+  proposedPrice: string;
+  proposedCommission: string;
+  commissionPayer?: CommissionPayer;
+  terms?: string;
+  timeline?: string;
+  submittedAt: string;
+  message?: string;
+  counterpartyName: string;
+  counterpartyBadge?: string;
+  counterpartyRoleLabel: string;
+  status: UnifiedOfferStatus;
+  awaitingActionFrom?: 'requester' | 'agent';
+  negotiationHistory?: NegotiationEntry[];
+}
+
+export interface CounterofferPayload {
+  proposedPrice: string;
+  proposedCommission: string;
+  commissionPayer: CommissionPayer;
+  message: string;
+}
+
+const parseDigits = (val: string): string => val.replace(/[^0-9]/g, '');
+
+const formatZmw = (digits: string): string => {
+  const num = Number(digits.replace(/[^0-9]/g, ''));
+  if (!num) return '';
+  return `K${num.toLocaleString('en-US')}`;
+};
+
+export const OfferStatusPill: React.FC<{ status: UnifiedOfferStatus }> = ({
+  status,
+}) => {
+  const styles: Record<UnifiedOfferStatus, string> = {
+    New: 'bg-[#E8FAF3] text-[#118C5B]',
+    Pending: 'bg-[#FEF3C7] text-[#B45309]',
+    Shortlisted: 'bg-[#E8FAF3] text-[#118C5B]',
+    'Counteroffer Received': 'bg-[#FEF3C7] text-[#B45309]',
+    'Counteroffer Sent': 'bg-[#EEF0F6] text-[#0F1633]',
+    Accepted: 'bg-[#66F7C2] text-[#0F1633]',
+    Declined: 'bg-[#FEE2E2] text-[#B91C1C]',
+    Withdrawn: 'bg-[#EEF0F6] text-[#4C5570]',
+    Expired: 'bg-[#EEF0F6] text-[#6E758A]',
+  };
+  return (
+    <span
+      className={`inline-flex items-center px-3 py-1 rounded-full text-[11.5px] font-semibold whitespace-nowrap ${styles[status]}`}
+    >
+      {status}
+    </span>
+  );
+};
+
+interface OfferDetailsAndNegotiationProps {
+  offer: OfferDetailModel;
+  viewerRole: 'requester' | 'agent';
+  hasConnection?: boolean;
+  onBack: () => void;
+  onAcceptOffer: () => void;
+  onDeclineOffer: () => void;
+  onWithdrawOffer: () => void;
+  onSubmitCounteroffer: (payload: CounterofferPayload) => void;
+  onViewConnection?: () => void;
+  onSimulateAcceptance?: () => void;
+}
+
+export const OfferDetailsAndNegotiation: React.FC<
+  OfferDetailsAndNegotiationProps
+> = ({
+  offer,
+  viewerRole,
+  hasConnection,
+  onBack,
+  onAcceptOffer,
+  onDeclineOffer,
+  onWithdrawOffer,
+  onSubmitCounteroffer,
+  onViewConnection,
+  onSimulateAcceptance,
+}) => {
+  const { requestConfirmation, closeAll } = useActionFeedback();
+  const [showCounterForm, setShowCounterForm] = useState(false);
+
+  const [counterPriceDigits, setCounterPriceDigits] = useState(
+    parseDigits(offer.proposedPrice)
+  );
+  const [counterCommissionDigits, setCounterCommissionDigits] = useState(
+    parseDigits(offer.proposedCommission)
+  );
+  const [counterPayer, setCounterPayer] = useState<CommissionPayer>(
+    offer.commissionPayer || (offer.direction === 'seller' ? 'Seller' : 'Buyer')
+  );
+  const [counterMessage, setCounterMessage] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const history = offer.negotiationHistory || [];
+  const isAccepted = offer.status === 'Accepted';
+  const isTerminal =
+    offer.status === 'Accepted' ||
+    offer.status === 'Declined' ||
+    offer.status === 'Withdrawn' ||
+    offer.status === 'Expired';
+
+  const isReceivingParty = useMemo(() => {
+    if (isTerminal) return false;
+    if (offer.awaitingActionFrom) {
+      return offer.awaitingActionFrom === viewerRole;
+    }
+    if (viewerRole === 'requester') {
+      return (
+        offer.status === 'New' ||
+        offer.status === 'Pending' ||
+        offer.status === 'Shortlisted' ||
+        offer.status === 'Counteroffer Received'
+      );
+    }
+    return offer.status === 'Counteroffer Received';
+  }, [isTerminal, offer.awaitingActionFrom, offer.status, viewerRole]);
+
+  const isSendingAwaitingParty = !isTerminal && !isReceivingParty;
+
+  const originalEntry = history.length > 0 ? history[0] : null;
+  const latestEntry = history.length > 0 ? history[history.length - 1] : null;
+  const hasCounterComparison =
+    history.length >= 2 && originalEntry && latestEntry;
+
+  const previewRevisedPrice = formatZmw(counterPriceDigits) || offer.proposedPrice;
+  const previewRevisedCommission = counterCommissionDigits
+    ? formatZmw(counterCommissionDigits)
+    : offer.proposedCommission;
+
+  const openCounterEditor = () => {
+    setCounterPriceDigits(parseDigits(offer.proposedPrice));
+    setCounterCommissionDigits(parseDigits(offer.proposedCommission));
+    setCounterPayer(
+      offer.commissionPayer || (offer.direction === 'seller' ? 'Seller' : 'Buyer')
+    );
+    setCounterMessage('');
+    setFormError(null);
+    setShowCounterForm(true);
+  };
+
+  const handleCounterSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numPrice = Number(counterPriceDigits);
+    const numComm = Number(counterCommissionDigits);
+    if (!numPrice || numPrice < 1000) {
+      setFormError('Enter a valid revised vehicle price in ZMW.');
+      return;
+    }
+    if (!numComm && !offer.proposedCommission.includes('%')) {
+      setFormError('Enter a valid revised commission amount in ZMW.');
+      return;
+    }
+
+    const revisedPrice = formatZmw(counterPriceDigits);
+    const revisedCommission = counterCommissionDigits
+      ? formatZmw(counterCommissionDigits)
+      : offer.proposedCommission;
+
+    setFormError(null);
+    requestConfirmation({
+      kind: 'counter-offer',
+      title: 'Send counteroffer?',
+      description: `Your revised terms will replace the previous proposal and notify ${offer.counterpartyName}.`,
+      details: [
+        { label: 'Revised price', value: revisedPrice },
+        { label: 'Revised commission', value: revisedCommission, highlight: true },
+        { label: 'Commission payer', value: counterPayer },
+      ],
+      primaryLabel: 'Confirm & Send Counteroffer',
+      secondaryLabel: 'Keep Editing',
+      onConfirm: async () => {
+        await new Promise((r) => setTimeout(r, 280));
+        onSubmitCounteroffer({
+          proposedPrice: revisedPrice,
+          proposedCommission: revisedCommission,
+          commissionPayer: counterPayer,
+          message: counterMessage.trim(),
+        });
+        setShowCounterForm(false);
+        return {
+          status: 'success',
+          success: {
+            kind: 'counter-offer',
+            title: 'Counteroffer sent!',
+            heroValue: revisedPrice,
+            subtitle: `Your revised terms were sent to ${offer.counterpartyName}. Awaiting their response.`,
+            summaryLabel: 'Counteroffer summary',
+            summaryTitle: offer.requestTitle,
+            summarySubtitle: `${revisedPrice} · ${revisedCommission} (${counterPayer})`,
+            primaryLabel: 'Back to Offer Details',
+            onPrimary: closeAll,
+          },
+        };
+      },
+    });
+  };
+
+  return (
+    <section className="max-w-2xl mx-auto space-y-4 pb-10">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="min-h-[40px] inline-flex items-center gap-1.5 text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Offers
+        </button>
+        <span className="text-[11.5px] font-semibold text-[#6E758A] tabular-nums">
+          {offer.refCode || offer.id.toUpperCase()}
+        </span>
+      </div>
+
+      {/* Status Guidance Banner */}
+      {offer.status === 'Counteroffer Received' && isReceivingParty && (
+        <div className="rounded-[18px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#92400E]">
+          <ArrowLeftRight className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Counteroffer received:</strong> Review the revised terms below. You can accept, decline, or send a counteroffer.
+          </span>
+        </div>
+      )}
+
+      {isSendingAwaitingParty && (
+        <div className="rounded-[18px] bg-[#EEF0F6] border border-[#DCE0EE] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#4C5570]">
+          <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#0F1633]" />
+          <span>
+            <strong className="text-[#0F1633]">Awaiting response:</strong> Only the receiving party can accept or counter this proposal.
+          </span>
+        </div>
+      )}
+
+      {isAccepted && (
+        <div className="rounded-[18px] bg-[#E8FAF3] border border-[#A7F3D0] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#065F46]">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#118C5B]" />
+          <span>
+            <strong>Agreed terms locked:</strong> Any subsequent changes after acceptance must be agreed inside your Connection.
+          </span>
+        </div>
+      )}
+
+      {(offer.status === 'Declined' ||
+        offer.status === 'Withdrawn' ||
+        offer.status === 'Expired') && (
+        <div className="rounded-[18px] bg-[#F8F9FC] border border-[#E7EAF2] px-4 py-3 text-[12.5px] text-[#6E758A]">
+          This offer is <strong className="text-[#0F1633]">{offer.status.toLowerCase()}</strong> and is no longer active for negotiation.
+        </div>
+      )}
+
+      {/* Main Proposal Card */}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11.5px] font-medium text-[#6E758A]">
+              {offer.requestRefCode ? `${offer.requestRefCode} · ` : ''}
+              {offer.location}
+            </div>
+            <h1 className="text-[19px] sm:text-[21px] font-semibold text-[#0F1633] mt-0.5">
+              {offer.title}
+            </h1>
+            {offer.requestTitle !== offer.title && (
+              <div className="text-[12.5px] text-[#6E758A] mt-0.5">
+                For: {offer.requestTitle}
+              </div>
+            )}
+          </div>
+          <OfferStatusPill status={offer.status} />
+        </div>
+
+        {/* Price & Commission */}
+        <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[#F8F9FC] border border-[#E7EAF2] p-4">
+          <div>
+            <span className="text-[11px] text-[#6E758A] block">
+              {offer.direction === 'seller' ? 'Proposed sale price' : 'Proposed price'}
+            </span>
+            <span className="text-[22px] font-semibold text-[#0F1633] tabular-nums">
+              {offer.proposedPrice}
+            </span>
+          </div>
+          <div className="text-right">
+            <span className="text-[11px] text-[#6E758A] block">Commission</span>
+            <span className="text-[22px] font-semibold text-[#118C5B] tabular-nums">
+              {offer.proposedCommission}
+            </span>
+            {offer.commissionPayer && (
+              <span className="text-[11px] font-medium text-[#6E758A] block">
+                Paid by {offer.commissionPayer}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Metadata List */}
+        <dl className="space-y-2.5 text-[13px]">
+          {offer.sourcingMethod && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Sourcing</dt>
+              <dd className="font-medium text-[#0F1633] text-right">
+                {offer.sourcingMethod}
+              </dd>
+            </div>
+          )}
+          {offer.timeline && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Availability</dt>
+              <dd className="font-medium text-[#0F1633] text-right">
+                {offer.timeline}
+              </dd>
+            </div>
+          )}
+          {offer.terms && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Commission terms</dt>
+              <dd className="font-medium text-[#0F1633] text-right">
+                {offer.terms}
+              </dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-4">
+            <dt className="text-[#6E758A]">Submitted</dt>
+            <dd className="font-medium text-[#0F1633]">{offer.submittedAt}</dd>
+          </div>
+        </dl>
+
+        {(offer.summary || offer.message) && (
+          <div className="rounded-[14px] bg-[#F8F9FC] p-3.5 text-[12.5px] text-[#4C5570] space-y-1">
+            <div className="text-[11px] font-semibold text-[#0F1633]">
+              Offer details &amp; note
+            </div>
+            {offer.summary && <p>{offer.summary}</p>}
+            {offer.message && offer.message !== offer.summary && (
+              <p className="text-[#0F1633] font-medium">{offer.message}</p>
+            )}
+          </div>
+        )}
+
+        {/* Counterparty Strip */}
+        <div className="pt-3 border-t border-[#F0F2F7] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-9 h-9 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
+              {offer.counterpartyName.slice(0, 1)}
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13.5px] font-semibold text-[#0F1633] truncate">
+                  {offer.counterpartyName}
+                </span>
+                <ShieldCheck className="w-3.5 h-3.5 text-[#118C5B] shrink-0" />
+              </div>
+              <div className="text-[11.5px] text-[#6E758A] truncate">
+                {offer.counterpartyBadge || offer.counterpartyRoleLabel} · {offer.location}
+              </div>
+            </div>
+          </div>
+
+          {!isAccepted && (
+            <span className="text-[11px] text-[#8E95A8] inline-flex items-center gap-1 shrink-0">
+              <Lock className="w-3 h-3" />
+              Contact locked
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Original vs Revised Comparison (shown when counteroffer exists) */}
+      {hasCounterComparison && originalEntry && latestEntry && !showCounterForm && (
+        <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-3">
+          <div className="text-[13.5px] font-semibold text-[#0F1633]">
+            Original vs. Latest Terms
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 space-y-1.5">
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#6E758A]">
+                Original Offer
+              </div>
+              <div className="text-[16px] font-semibold text-[#0F1633] tabular-nums">
+                {originalEntry.proposedPrice}
+              </div>
+              <div className="text-[12px] text-[#6E758A] tabular-nums">
+                Commission: {originalEntry.proposedCommission}
+              </div>
+              {originalEntry.commissionPayer && (
+                <div className="text-[11px] text-[#8E95A8]">
+                  Paid by {originalEntry.commissionPayer}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-[14px] bg-[#E8FAF3]/65 border border-[#66F7C2] p-3.5 space-y-1.5">
+              <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#118C5B]">
+                {isAccepted ? 'Agreed Terms' : 'Latest Counter'}
+              </div>
+              <div className="text-[16px] font-semibold text-[#0F1633] tabular-nums">
+                {latestEntry.proposedPrice}
+              </div>
+              <div className="text-[12px] font-medium text-[#118C5B] tabular-nums">
+                Commission: {latestEntry.proposedCommission}
+              </div>
+              {latestEntry.commissionPayer && (
+                <div className="text-[11px] text-[#4C5570]">
+                  Paid by {latestEntry.commissionPayer}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Counteroffer Composer */}
+      {showCounterForm && (
+        <form
+          onSubmit={handleCounterSubmit}
+          className="bg-white rounded-[22px] border border-[#0F1633] p-5 sm:p-6 space-y-4 shadow-[0_6px_20px_rgba(15,22,51,0.06)]"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[17px] font-semibold text-[#0F1633]">
+                Submit Counteroffer
+              </h2>
+              <p className="text-[12px] text-[#6E758A]">
+                Propose revised terms. Prior terms stay recorded in history.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCounterForm(false)}
+              className="text-[12px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label
+                htmlFor="counter-price"
+                className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
+              >
+                Revised vehicle price (ZMW)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#6E758A]">
+                  ZMW
+                </span>
+                <input
+                  id="counter-price"
+                  type="number"
+                  inputMode="numeric"
+                  value={counterPriceDigits}
+                  onChange={(e) => {
+                    setCounterPriceDigits(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="w-full h-11 pl-14 pr-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] font-semibold text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="counter-commission"
+                className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
+              >
+                Revised commission (ZMW)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#6E758A]">
+                  ZMW
+                </span>
+                <input
+                  id="counter-commission"
+                  type="number"
+                  inputMode="numeric"
+                  value={counterCommissionDigits}
+                  onChange={(e) => {
+                    setCounterCommissionDigits(e.target.value);
+                    if (formError) setFormError(null);
+                  }}
+                  className="w-full h-11 pl-14 pr-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] font-semibold text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-[12px] font-semibold text-[#0F1633] mb-1.5">
+              Who pays the commission
+            </span>
+            <div className="grid grid-cols-3 gap-2">
+              {(['Buyer', 'Seller', 'Shared / As agreed'] as CommissionPayer[]).map((payer) => {
+                const selected = counterPayer === payer;
+                return (
+                  <button
+                    key={payer}
+                    type="button"
+                    onClick={() => setCounterPayer(payer)}
+                    className={`min-h-[40px] px-2 rounded-[12px] border text-[12px] font-medium cursor-pointer transition-colors ${
+                      selected
+                        ? 'border-[#0F1633] bg-[#E8FAF3] text-[#0F1633] font-semibold'
+                        : 'border-[#DCE0EE] bg-white text-[#4C5570]'
+                    }`}
+                  >
+                    {payer === 'Shared / As agreed' ? 'Split / Shared' : payer}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="counter-message"
+              className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
+            >
+              Short note (optional)
+            </label>
+            <textarea
+              id="counter-message"
+              rows={2}
+              value={counterMessage}
+              onChange={(e) => setCounterMessage(e.target.value)}
+              placeholder="e.g. Ready for inspection tomorrow if we agree at this price."
+              className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#DCE0EE] text-[13px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
+            />
+          </div>
+
+          {/* Side-by-side Live Preview */}
+          <div className="grid grid-cols-2 gap-2.5 rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-3 text-[12px]">
+            <div>
+              <div className="text-[10.5px] font-semibold uppercase text-[#6E758A]">
+                Current Offer
+              </div>
+              <div className="font-semibold text-[#0F1633] tabular-nums mt-0.5">
+                {offer.proposedPrice}
+              </div>
+              <div className="text-[#6E758A] tabular-nums">
+                Fee: {offer.proposedCommission}
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-[10.5px] font-semibold uppercase text-[#118C5B]">
+                Your Counter
+              </div>
+              <div className="font-semibold text-[#0F1633] tabular-nums mt-0.5">
+                {previewRevisedPrice}
+              </div>
+              <div className="text-[#118C5B] font-medium tabular-nums">
+                Fee: {previewRevisedCommission} ({counterPayer})
+              </div>
+            </div>
+          </div>
+
+          {formError && (
+            <p role="alert" className="text-[12px] font-medium text-[#B91C1C]">
+              {formError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCounterForm(false)}
+              className="min-h-[44px] px-5 rounded-full bg-[#EEF0F6] hover:bg-[#E1E5F0] text-[#0F1633] text-[13px] font-medium cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer"
+            >
+              Send Counteroffer
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Chronological Negotiation History */}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[14.5px] font-semibold text-[#0F1633]">
+            Negotiation History
+          </h2>
+          <span className="text-[11.5px] text-[#6E758A] tabular-nums">
+            {history.length === 0
+              ? 'Initial offer'
+              : `${history.length} ${history.length === 1 ? 'round' : 'rounds'}`}
+          </span>
+        </div>
+
+        {history.length === 0 ? (
+          <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-4 text-[12.5px] text-[#6E758A]">
+            No negotiation history yet. This is the initial offer — accept, decline, or send a counteroffer to start negotiating terms.
+          </div>
+        ) : (
+          <ol className="space-y-3">
+            {history.map((entry, idx) => {
+              const stepLabel =
+                idx === 0
+                  ? 'Original offer'
+                  : entry.status === 'Accepted'
+                  ? 'Final accepted terms'
+                  : 'Counteroffer';
+              const actorBadge =
+                entry.actor === 'agent'
+                  ? 'Agent'
+                  : entry.actor === 'seller'
+                  ? 'Seller'
+                  : 'Buyer';
+              const statusTone =
+                entry.status === 'Accepted'
+                  ? 'bg-[#66F7C2] text-[#0F1633]'
+                  : entry.status === 'Pending'
+                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                  : entry.status === 'Declined'
+                  ? 'bg-[#FEE2E2] text-[#B91C1C]'
+                  : 'bg-[#EEF0F6] text-[#6E758A]';
+
+              return (
+                <li
+                  key={entry.id}
+                  className="rounded-[16px] border border-[#E7EAF2] bg-[#F8F9FC] p-3.5 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[12.5px] font-semibold text-[#0F1633]">
+                      {idx + 1}. {stepLabel}
+                      <span className="font-normal text-[#6E758A]">
+                        {' '}
+                        · {actorBadge} ({entry.actorName})
+                      </span>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${statusTone}`}
+                    >
+                      {entry.status}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+                    <span className="font-semibold text-[#0F1633] tabular-nums">
+                      Price: {entry.proposedPrice}
+                    </span>
+                    <span className="font-semibold text-[#118C5B] tabular-nums">
+                      Commission: {entry.proposedCommission}
+                    </span>
+                    {entry.commissionPayer && (
+                      <span className="text-[#6E758A]">
+                        Payer: {entry.commissionPayer}
+                      </span>
+                    )}
+                    <span className="text-[11.5px] text-[#8E95A8] ml-auto">
+                      {entry.submittedAt}
+                    </span>
+                  </div>
+
+                  {entry.message && (
+                    <p className="text-[12px] text-[#4C5570] leading-snug">
+                      &ldquo;{entry.message}&rdquo;
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+
+      {/* Action Bar */}
+      {!showCounterForm && (
+        <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-2.5">
+          {isAccepted && hasConnection && onViewConnection && (
+            <button
+              type="button"
+              onClick={onViewConnection}
+              className="w-full min-h-[46px] px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              View Connection
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+
+          {isReceivingParty && (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={onAcceptOffer}
+                  className="min-h-[46px] px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
+                >
+                  {offer.status === 'Counteroffer Received'
+                    ? 'Accept Counteroffer'
+                    : 'Accept Offer'}
+                </button>
+                <button
+                  type="button"
+                  onClick={openCounterEditor}
+                  className="min-h-[46px] px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                  Counteroffer
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  requestConfirmation({
+                    kind: 'decline-offer',
+                    tone: 'danger',
+                    title: 'Decline this offer?',
+                    description: `Declining ends negotiation on ${offer.title} with ${offer.counterpartyName}.`,
+                    details: [
+                      { label: 'Proposed price', value: offer.proposedPrice },
+                      { label: 'Commission', value: offer.proposedCommission },
+                    ],
+                    primaryLabel: 'Confirm & Decline',
+                    secondaryLabel: 'Go Back',
+                    onConfirm: async () => {
+                      await new Promise((r) => setTimeout(r, 240));
+                      onDeclineOffer();
+                      return {
+                        status: 'success',
+                        success: {
+                          kind: 'decline-offer',
+                          title: 'Offer declined',
+                          subtitle: `${offer.counterpartyName} will be notified.`,
+                          summaryLabel: 'Declined offer',
+                          summaryTitle: offer.title,
+                          summarySubtitle: `${offer.proposedPrice} · ${offer.counterpartyName}`,
+                          primaryLabel: 'Back to Offers',
+                          onPrimary: () => {
+                            closeAll();
+                            onBack();
+                          },
+                        },
+                      };
+                    },
+                  })
+                }
+                className="w-full min-h-[42px] px-5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[13px] font-semibold cursor-pointer transition-colors"
+              >
+                Decline Offer
+              </button>
+            </div>
+          )}
+
+          {isSendingAwaitingParty && (
+            <div className="space-y-2.5">
+              {viewerRole === 'agent' && onSimulateAcceptance && (
+                <button
+                  type="button"
+                  onClick={onSimulateAcceptance}
+                  className="w-full min-h-[46px] px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
+                >
+                  Simulate Requester Acceptance → Create Connection
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  requestConfirmation({
+                    kind: 'withdraw-offer',
+                    tone: 'danger',
+                    title:
+                      offer.status === 'Counteroffer Sent'
+                        ? 'Withdraw your counteroffer?'
+                        : 'Withdraw your offer?',
+                    description: `Withdrawing cancels your active proposal on ${offer.requestTitle}.`,
+                    details: [
+                      { label: 'Proposed price', value: offer.proposedPrice },
+                      { label: 'Commission', value: offer.proposedCommission },
+                    ],
+                    primaryLabel: 'Confirm & Withdraw',
+                    secondaryLabel: 'Keep Active',
+                    onConfirm: async () => {
+                      await new Promise((r) => setTimeout(r, 240));
+                      onWithdrawOffer();
+                      return {
+                        status: 'success',
+                        success: {
+                          kind: 'withdraw-offer',
+                          title: 'Proposal withdrawn',
+                          subtitle: 'Your proposal has been withdrawn from active consideration.',
+                          summaryLabel: 'Withdrawn offer',
+                          summaryTitle: offer.title,
+                          summarySubtitle: `${offer.proposedPrice} · ${offer.location}`,
+                          primaryLabel: 'Back to Offers',
+                          onPrimary: () => {
+                            closeAll();
+                            onBack();
+                          },
+                        },
+                      };
+                    },
+                  })
+                }
+                className="w-full min-h-[44px] px-5 rounded-full bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Undo2 className="w-4 h-4" />
+                {offer.status === 'Counteroffer Sent'
+                  ? 'Withdraw Counteroffer'
+                  : 'Withdraw Offer'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};

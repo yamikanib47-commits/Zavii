@@ -63,6 +63,29 @@ const heroItemVariants: Variants = {
   },
 };
 
+const gridContainerVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1,
+      delayChildren: 0.05,
+    },
+  },
+};
+
+const gridCardVariants: Variants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: {
+      duration: 0.52,
+      ease: EASE_OUT_EXPO,
+    },
+  },
+};
+
 const WAITLIST_PREVIEWS: Array<{
   id: string;
   title: string;
@@ -605,18 +628,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </p>
               </div>
 
-              <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-5">
-                {MARKET_STORY_CARDS.map((card, idx) => (
+              <motion.div
+                layout
+                variants={gridContainerVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.15 }}
+                className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-5"
+              >
+                {MARKET_STORY_CARDS.map((card) => (
                   <motion.article
                     key={card.id}
-                    initial={{ opacity: 0, y: 18 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.2 }}
-                    transition={{
-                      duration: 0.48,
-                      delay: idx * 0.08,
-                      ease: EASE_OUT_EXPO,
-                    }}
+                    layout
+                    variants={gridCardVariants}
+                    whileHover={{ y: -3, transition: { duration: 0.2 } }}
                     className={`rounded-[22px] p-6 flex flex-col justify-between ${
                       card.dark
                         ? 'bg-[#0F1633] text-white'
@@ -671,7 +696,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
                   </motion.article>
                 ))}
-              </div>
+              </motion.div>
             </div>
           </section>
 
@@ -682,9 +707,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             aria-labelledby="trust-heading"
             className="border-t border-[#E7EAF2] bg-[#F3F5F8]"
           >
-            <div className="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-10 py-16 sm:py-24 relative">
+            <motion.div
+              layout
+              variants={gridContainerVariants}
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, amount: 0.2 }}
+              className="max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-10 py-16 sm:py-24 relative"
+            >
               {/* Top Orbiting Portraits (Desktop positioned like template, compact flex on mobile) */}
-              <div className="flex items-center justify-center gap-6 sm:gap-20 mb-8 md:mb-10">
+              <motion.div
+                variants={gridCardVariants}
+                className="flex items-center justify-center gap-6 sm:gap-20 mb-8 md:mb-10"
+              >
                 <div className="relative flex items-center gap-2">
                   <img
                     src={LANDING_IMAGES.personAgent1}
@@ -703,10 +738,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   referrerPolicy="no-referrer"
                   className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover object-top border-2 border-white shadow-md bg-[#E7EAF2]"
                 />
-              </div>
+              </motion.div>
 
               {/* Centered Headline with inline portrait like template */}
-              <div className="max-w-[680px] mx-auto text-center">
+              <motion.div variants={gridCardVariants} className="max-w-[680px] mx-auto text-center">
                 <h2
                   id="trust-heading"
                   className="text-[26px] sm:text-[36px] lg:text-[40px] font-bold tracking-[-0.025em] leading-[1.2] text-[#0F1633] text-balance"
@@ -721,10 +756,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     className="inline-block w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover object-top border-2 border-white shadow-sm align-middle ml-1 bg-[#E7EAF2]"
                   />
                 </h2>
-              </div>
+              </motion.div>
 
               {/* Bottom Orbiting Portraits */}
-              <div className="flex items-center justify-center gap-6 sm:gap-16 mt-8 md:mt-10">
+              <motion.div
+                variants={gridCardVariants}
+                className="flex items-center justify-center gap-6 sm:gap-16 mt-8 md:mt-10"
+              >
                 <img
                   src={LANDING_IMAGES.personSeller4}
                   alt="Private vehicle seller"
@@ -743,8 +781,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover object-top border-2 border-white shadow-md bg-[#E7EAF2]"
                   />
                 </div>
-              </div>
-            </div>
+              </motion.div>
+            </motion.div>
           </section>
 
           {/* ================================================================== */}
@@ -782,7 +820,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               {/* Bento Row 1: Full-width Deep Navy Feature + App Deal Summary UI */}
-              <div className="mt-10 rounded-[26px] bg-[#0F1633] text-white p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-8 items-center">
+              <motion.div
+                layout
+                variants={gridCardVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.16 }}
+                className="mt-10 rounded-[26px] bg-[#0F1633] text-white p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-8 items-center"
+              >
                 <div>
                   <h3 className="text-[24px] sm:text-[30px] font-bold tracking-tight leading-snug">
                     Track Your Offers &amp; Connections
@@ -865,12 +910,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     ))}
                   </ul>
                 </div>
-              </div>
+              </motion.div>
 
               {/* Bento Row 2: Two Asymmetric Light App Cards */}
-              <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+              <motion.div
+                layout
+                variants={gridContainerVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.15 }}
+                className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5"
+              >
                 {/* Left Bento: Live Vehicle Requests App Preview */}
-                <div className="rounded-[24px] bg-[#F3F5F8] border border-[#E7EAF2] p-6 sm:p-8 flex flex-col justify-between">
+                <motion.div
+                  layout
+                  variants={gridCardVariants}
+                  className="rounded-[24px] bg-[#F3F5F8] border border-[#E7EAF2] p-6 sm:p-8 flex flex-col justify-between"
+                >
                   <div>
                     <h3 className="text-[20px] font-bold text-[#0F1633]">
                       Cars Wanted &amp; Cars for Sale
@@ -926,10 +982,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     </div>
                   </div>
-                </div>
+                </motion.div>
 
                 {/* Right Bento: Three-Stage Workflow Diagram */}
-                <div className="rounded-[24px] bg-[#F3F5F8] border border-[#E7EAF2] p-6 sm:p-8 flex flex-col justify-between">
+                <motion.div
+                  layout
+                  variants={gridCardVariants}
+                  className="rounded-[24px] bg-[#F3F5F8] border border-[#E7EAF2] p-6 sm:p-8 flex flex-col justify-between"
+                >
                   <div>
                     <h3 className="text-[20px] font-bold text-[#0F1633]">
                       Request → Offer → Connection
@@ -977,8 +1037,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
+                </motion.div>
+              </motion.div>
             </div>
           </section>
 
@@ -987,7 +1047,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {/* ================================================================== */}
           <section className="border-t border-[#E7EAF2] bg-[#F3F5F8]">
             <div className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-24">
-              <div className="relative rounded-[28px] bg-[#0F1633] text-white px-6 py-10 sm:px-10 lg:px-14 lg:py-12 grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 lg:gap-12 items-center">
+              <motion.div
+                layout
+                variants={gridCardVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.16 }}
+                className="relative rounded-[28px] bg-[#0F1633] text-white px-6 py-10 sm:px-10 lg:px-14 lg:py-12 grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-8 lg:gap-12 items-center"
+              >
                 {/* Centered/Left Phone Frame with Real Zavii App Screen */}
                 <div className="mx-auto w-[250px] sm:w-[270px] lg:-my-16 rounded-[36px] border-[6px] border-[#1D2852] bg-[#F3F5F8] text-[#0F1633] p-3 shadow-[0_24px_56px_rgba(0,0,0,0.32)]">
                   {/* Dynamic Island notch */}
@@ -1102,7 +1169,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </section>
 
@@ -1142,56 +1209,66 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </button>
               </div>
 
-              <div className="mt-9 grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <motion.div
+                layout
+                key={launchMode}
+                variants={gridContainerVariants}
+                initial="hidden"
+                whileInView="visible"
+                viewport={{ once: true, amount: 0.12 }}
+                className="mt-9 grid grid-cols-1 lg:grid-cols-3 gap-5"
+              >
                 {isWaitlist
                   ? WAITLIST_PREVIEWS.map((preview) => (
-                      <UniformRequestCard
-                        key={preview.id}
-                        title={preview.title}
-                        badgeText={preview.badgeText}
-                        badgeHighlight
-                        leftPrimary={preview.leftPrimary}
-                        leftLabel={preview.leftLabel}
-                        leftSecondary={preview.leftSecondary}
-                        centerValue={preview.centerValue}
-                        centerLabel={preview.centerLabel}
-                        rightPrimary={preview.rightPrimary}
-                        rightLabel={preview.rightLabel}
-                        rightSecondary={preview.rightSecondary}
-                        verified
-                        verifiedLabel="Illustrative preview"
-                        footerBold={preview.footerBold}
-                        footerMuted={preview.footerMuted}
-                        ctaLabel="Explore Requests"
-                        onCtaClick={() => scrollToWaitlist('agent')}
-                      />
+                      <motion.div key={preview.id} layout variants={gridCardVariants}>
+                        <UniformRequestCard
+                          title={preview.title}
+                          badgeText={preview.badgeText}
+                          badgeHighlight
+                          leftPrimary={preview.leftPrimary}
+                          leftLabel={preview.leftLabel}
+                          leftSecondary={preview.leftSecondary}
+                          centerValue={preview.centerValue}
+                          centerLabel={preview.centerLabel}
+                          rightPrimary={preview.rightPrimary}
+                          rightLabel={preview.rightLabel}
+                          rightSecondary={preview.rightSecondary}
+                          verified
+                          verifiedLabel="Illustrative preview"
+                          footerBold={preview.footerBold}
+                          footerMuted={preview.footerMuted}
+                          ctaLabel="Explore Requests"
+                          onCtaClick={() => scrollToWaitlist('agent')}
+                        />
+                      </motion.div>
                     ))
                   : liveFeaturedOpportunities.map((opp) => {
                       const isSeller = opp.direction === 'seller';
                       return (
-                        <UniformRequestCard
-                          key={opp.id}
-                          title={opp.title}
-                          badgeText={`${opp.feeDisplay} commission`}
-                          badgeHighlight
-                          leftPrimary={opp.budgetDisplay}
-                          leftLabel={isSeller ? 'Asking price' : "Buyer's budget"}
-                          leftSecondary={opp.yearLabel}
-                          centerValue={`${opp.timeframeDays} days`}
-                          centerLabel={isSeller ? 'To sell' : 'To source'}
-                          rightPrimary={opp.feeDisplay}
-                          rightLabel="Commission"
-                          rightSecondary={opp.termsSummary}
-                          verified
-                          verifiedLabel="Verified"
-                          footerBold={opp.location}
-                          footerMuted={isSeller ? 'Selling a car' : 'Cars wanted'}
-                          ctaLabel="View request"
-                          onCtaClick={() => onInspectOpportunity(opp)}
-                        />
+                        <motion.div key={opp.id} layout variants={gridCardVariants}>
+                          <UniformRequestCard
+                            title={opp.title}
+                            badgeText={`${opp.feeDisplay} commission`}
+                            badgeHighlight
+                            leftPrimary={opp.budgetDisplay}
+                            leftLabel={isSeller ? 'Asking price' : "Buyer's budget"}
+                            leftSecondary={opp.yearLabel}
+                            centerValue={`${opp.timeframeDays} days`}
+                            centerLabel={isSeller ? 'To sell' : 'To source'}
+                            rightPrimary={opp.feeDisplay}
+                            rightLabel="Commission"
+                            rightSecondary={opp.termsSummary}
+                            verified
+                            verifiedLabel="Verified"
+                            footerBold={opp.location}
+                            footerMuted={isSeller ? 'Selling a car' : 'Cars wanted'}
+                            ctaLabel="View request"
+                            onCtaClick={() => onInspectOpportunity(opp)}
+                          />
+                        </motion.div>
                       );
                     })}
-              </div>
+              </motion.div>
             </div>
           </section>
 
@@ -1210,7 +1287,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 aria-labelledby="live-cta-heading"
                 className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20"
               >
-                <div className="rounded-[28px] bg-[#0F1633] text-white p-7 sm:p-11 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+                <motion.div
+                  layout
+                  variants={gridCardVariants}
+                  initial="hidden"
+                  whileInView="visible"
+                  viewport={{ once: true, amount: 0.16 }}
+                  className="rounded-[28px] bg-[#0F1633] text-white p-7 sm:p-11 flex flex-col lg:flex-row lg:items-center justify-between gap-8"
+                >
                   <div className="max-w-xl">
                     <p className="text-[12px] font-semibold tracking-[0.06em] uppercase text-[#66F7C2]">
                       FIND CARS. FIND BUYERS. MAKE DEALS.
@@ -1250,7 +1334,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       Agent Sign Up
                     </button>
                   </div>
-                </div>
+                </motion.div>
               </section>
             )}
           </div>
