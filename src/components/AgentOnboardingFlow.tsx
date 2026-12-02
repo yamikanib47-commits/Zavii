@@ -4,6 +4,7 @@ import { ZaviiLogo } from './ZaviiLogo';
 import { AuthSession, ZambianCity } from '../types/leads';
 import { LegalConsentChecklist } from './legal/LegalDocumentModal';
 import { useLegal } from '../context/LegalContext';
+import { InlineErrorAlert } from './feedback/StatePrimitives';
 
 interface AgentOnboardingFlowProps {
   initialStep?: number;
@@ -63,6 +64,9 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   // Step 2: Verify Phone
   const [otp, setOtp] = useState<string[]>(['4', '8', '2', '9', '1', '3']);
   const [resendMessage, setResendMessage] = useState(false);
+  const [step2Error, setStep2Error] = useState<string | null>(null);
+  const [step3Error, setStep3Error] = useState<string | null>(null);
+  const [step5Error, setStep5Error] = useState<string | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Step 3: Professional Profile
@@ -109,6 +113,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
     const next = [...otp];
     next[index] = clean;
     setOtp(next);
+    if (step2Error) setStep2Error(null);
     if (clean && index < 5) {
       otpRefs.current[index + 1]?.focus();
     }
@@ -317,8 +322,26 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
             {/* STEP 1: CREATE ACCOUNT */}
             {step === 1 && (
               <form
+                noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const cleanDigits = phoneDigits.replace(/\D/g, '');
+                  if (fullName.trim().length < 2) {
+                    setStep1Error('Enter your full name to continue.');
+                    return;
+                  }
+                  if (cleanDigits.length < 9 || cleanDigits.length > 12) {
+                    setStep1Error('Enter a valid Zambian mobile number (9 digits after +260).');
+                    return;
+                  }
+                  if (!email.trim() || !email.includes('@')) {
+                    setStep1Error('Enter a valid email address.');
+                    return;
+                  }
+                  if (password.length < 8) {
+                    setStep1Error('Password must be at least 8 characters.');
+                    return;
+                  }
                   if (!agreedTerms || !acknowledgedPrivacy || !understoodCommission) {
                     setStep1Error(
                       'Please review and check all three legal consent boxes before continuing.'
@@ -477,15 +500,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   ]}
                 />
 
-                {step1Error && (
-                  <div
-                    role="alert"
-                    className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{step1Error}</span>
-                  </div>
-                )}
+                {step1Error && <InlineErrorAlert message={step1Error} />}
 
                 <button
                   type="submit"
@@ -518,8 +533,14 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
             {/* STEP 2: VERIFY PHONE */}
             {step === 2 && (
               <form
+                noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (otp.join('').length < 6) {
+                    setStep2Error('Enter all 6 digits of your verification code.');
+                    return;
+                  }
+                  setStep2Error(null);
                   setStep(3);
                 }}
                 className="mt-5 space-y-5"
@@ -575,6 +596,8 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   </button>
                 </div>
 
+                {step2Error && <InlineErrorAlert message={step2Error} />}
+
                 <button
                   type="submit"
                   className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
@@ -599,8 +622,14 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
             {/* STEP 3: PROFESSIONAL PROFILE */}
             {step === 3 && (
               <form
+                noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (businessName.trim().length < 2) {
+                    setStep3Error('Enter your business or trading name.');
+                    return;
+                  }
+                  setStep3Error(null);
                   setStep(4);
                 }}
                 className="mt-5 space-y-4"
@@ -621,8 +650,10 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   <input
                     type="text"
                     value={businessName}
-                    onChange={(e) => setBusinessName(e.target.value)}
-                    required
+                    onChange={(e) => {
+                      setBusinessName(e.target.value);
+                      if (step3Error) setStep3Error(null);
+                    }}
                     className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
                   />
                 </div>
@@ -697,6 +728,8 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     </select>
                   </div>
                 </div>
+
+                {step3Error && <InlineErrorAlert message={step3Error} />}
 
                 <button
                   type="submit"
@@ -857,8 +890,18 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
             {/* STEP 5: AGENT VERIFICATION */}
             {step === 5 && (
               <form
+                noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (nrcNumber.trim().length < 5) {
+                    setStep5Error('Enter your Zambian NRC or Passport number.');
+                    return;
+                  }
+                  if (!idUploaded) {
+                    setStep5Error('Attach your NRC or Passport document before continuing.');
+                    return;
+                  }
+                  setStep5Error(null);
                   setStep(6);
                 }}
                 className="mt-5 space-y-4"
@@ -879,9 +922,11 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   <input
                     type="text"
                     value={nrcNumber}
-                    onChange={(e) => setNrcNumber(e.target.value)}
+                    onChange={(e) => {
+                      setNrcNumber(e.target.value);
+                      if (step5Error) setStep5Error(null);
+                    }}
                     placeholder="e.g. 214890/10/1"
-                    required
                     className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633] focus:bg-white"
                   />
                 </div>
@@ -889,7 +934,10 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                 <div className="space-y-2.5">
                   <button
                     type="button"
-                    onClick={() => setIdUploaded((v) => !v)}
+                    onClick={() => {
+                      setIdUploaded((v) => !v);
+                      if (step5Error) setStep5Error(null);
+                    }}
                     className={`w-full p-3.5 rounded-[12px] border flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
                       idUploaded
                         ? 'border-[#118C5B] bg-[#E8FAF3]'
@@ -935,6 +983,8 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     {tradingCertUploaded && <Check className="w-4 h-4 text-[#118C5B]" />}
                   </button>
                 </div>
+
+                {step5Error && <InlineErrorAlert message={step5Error} />}
 
                 <button
                   type="submit"
@@ -1087,15 +1137,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   </label>
                 </div>
 
-                {submitError && (
-                  <div
-                    role="alert"
-                    className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
-                  >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{submitError}</span>
-                  </div>
-                )}
+                {submitError && <InlineErrorAlert message={submitError} />}
 
                 <button
                   type="submit"

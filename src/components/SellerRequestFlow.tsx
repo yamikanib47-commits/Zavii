@@ -79,6 +79,7 @@ export const SellerRequestFlow: React.FC<SellerRequestFlowProps> = ({
   const [consentTermsPrivacy, setConsentTermsPrivacy] = useState(false);
   const [consentRoleUnderstood, setConsentRoleUnderstood] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
+  const [contactError, setContactError] = useState<string | null>(null);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { requestConfirmation, closeAll } = useActionFeedback();
@@ -88,6 +89,10 @@ export const SellerRequestFlow: React.FC<SellerRequestFlowProps> = ({
   const formattedPhone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
 
   const confirmPublishSellingRequest = () => {
+    if (!isRegistered && otp.join('').length < 6) {
+      setConsentError('Enter the full 6-digit phone verification code.');
+      return;
+    }
     if (!consentAccuracy || !consentTermsPrivacy || !consentRoleUnderstood) {
       setConsentError(
         'Please confirm all three checkboxes under "Before you submit" before submitting your request.'
@@ -767,8 +772,19 @@ export const SellerRequestFlow: React.FC<SellerRequestFlowProps> = ({
             {/* STEP 6: CONTACT INFORMATION (Name asked ONCE, no password) */}
             {step === 6 && (
               <form
+                noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const digits = draft.phoneDigits.replace(/\D/g, '');
+                  if (draft.fullName.trim().length < 2) {
+                    setContactError('Please enter your full name.');
+                    return;
+                  }
+                  if (digits.length < 9 || digits.length > 12) {
+                    setContactError('Enter a valid 9-digit Zambian mobile number.');
+                    return;
+                  }
+                  setContactError(null);
                   setStep(7);
                 }}
                 className="mt-5 space-y-4"
@@ -789,9 +805,11 @@ export const SellerRequestFlow: React.FC<SellerRequestFlowProps> = ({
                   <input
                     type="text"
                     value={draft.fullName}
-                    onChange={(e) => setDraft({ ...draft, fullName: e.target.value })}
+                    onChange={(e) => {
+                      setDraft({ ...draft, fullName: e.target.value });
+                      if (contactError) setContactError(null);
+                    }}
                     placeholder="e.g. Chanda Mwansa"
-                    required
                     className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
                   />
                 </div>
@@ -807,9 +825,11 @@ export const SellerRequestFlow: React.FC<SellerRequestFlowProps> = ({
                     <input
                       type="tel"
                       value={draft.phoneDigits}
-                      onChange={(e) => setDraft({ ...draft, phoneDigits: e.target.value })}
+                      onChange={(e) => {
+                        setDraft({ ...draft, phoneDigits: e.target.value });
+                        if (contactError) setContactError(null);
+                      }}
                       placeholder="97 123 4567"
-                      required
                       className="flex-1 h-full px-3 bg-transparent text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none"
                     />
                   </div>
@@ -839,6 +859,16 @@ export const SellerRequestFlow: React.FC<SellerRequestFlowProps> = ({
                     })}
                   </div>
                 </div>
+
+                {contactError && (
+                  <div
+                    role="alert"
+                    className="rounded-[12px] bg-[#FEF2F2] border border-[#FECACA] px-3 py-2 text-[12px] text-[#991B1B] flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{contactError}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"

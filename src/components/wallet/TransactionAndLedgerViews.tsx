@@ -11,6 +11,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { ZaviiLogo } from '../ZaviiLogo';
+import { EmptyStateCard } from '../feedback/StatePrimitives';
 import {
   CreditLedgerItem,
   TxStatus,
@@ -123,24 +124,23 @@ export const TransactionHistoryView: React.FC<TransactionHistoryProps> = ({
         </div>
 
         {filtered.length === 0 ? (
-          <div className="rounded-[18px] bg-[#F8F9FC] border border-[#E7EAF2] p-8 text-center space-y-2">
-            <div className="w-10 h-10 rounded-full bg-white text-[#0F1633] mx-auto flex items-center justify-center border border-[#E7EAF2]">
-              <Receipt className="w-4 h-4" />
-            </div>
-            <div className="text-[14px] font-semibold text-[#0F1633]">
-              No transactions yet
-            </div>
-            <p className="text-[12px] text-[#6E758A] max-w-sm mx-auto">
-              Your ZAVII subscription payments, credit purchases, and reversals will appear here.
-            </p>
-            <button
-              type="button"
-              onClick={onBuyCredits}
-              className="mt-2 px-4 py-2 rounded-full bg-[#66F7C2] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
-            >
-              Buy Credits
-            </button>
-          </div>
+          transactions.length === 0 ? (
+            <EmptyStateCard
+              icon={<Receipt className="w-4 h-4" />}
+              title="No transactions yet"
+              description="Membership payments and connection credit purchases appear here."
+              primaryLabel="Buy Credits"
+              onPrimary={onBuyCredits}
+            />
+          ) : (
+            <EmptyStateCard
+              icon={<Receipt className="w-4 h-4" />}
+              title="No matching transactions"
+              description={`No ${filter.toLowerCase()} records found in your wallet history.`}
+              primaryLabel="Show all transactions"
+              onPrimary={() => setFilter('All Transactions')}
+            />
+          )
         ) : (
           <div className="space-y-2">
             {filtered.map((tx) => (
@@ -448,50 +448,60 @@ export const CreditLedgerView: React.FC<CreditLedgerProps> = ({
           </div>
         )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-[13px]">
-            <thead>
-              <tr className="border-b border-[#E7EAF2] text-[11px] uppercase tracking-[0.05em] text-[#6E758A]">
-                <th className="py-2.5 pr-3 font-semibold">Activity</th>
-                <th className="py-2.5 px-3 font-semibold text-right">Change</th>
-                <th className="py-2.5 pl-3 font-semibold text-right">Balance</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F0F2F7]">
-              {ledger.map((item) => (
-                <tr key={item.id} className="hover:bg-[#F8F9FC]">
-                  <td className="py-3 pr-3">
-                    <div className="font-medium text-[#0F1633]">{item.activity}</div>
-                    <div className="text-[11.5px] text-[#6E758A] flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <span>{item.timestamp}</span>
-                      {item.note && <span>· {item.note}</span>}
-                      {item.connectionId && item.connectionRef && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenConnection(item.connectionId!)}
-                          className="text-[#118C5B] font-semibold hover:underline cursor-pointer inline-flex items-center gap-0.5"
-                        >
-                          · {item.connectionRef}
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                  <td
-                    className={`py-3 px-3 text-right font-semibold tabular-nums ${
-                      item.change > 0 ? 'text-[#118C5B]' : 'text-[#0F1633]'
-                    }`}
-                  >
-                    {item.change > 0 ? `+${item.change}` : item.change}
-                  </td>
-                  <td className="py-3 pl-3 text-right font-semibold text-[#0F1633] tabular-nums">
-                    {item.balanceAfter}
-                  </td>
+        {ledger.length === 0 ? (
+          <EmptyStateCard
+            icon={<Coins className="w-4 h-4" />}
+            title="No credit activity yet"
+            description="Purchased, promotional, and used connection credits appear here."
+            primaryLabel="Buy Credits"
+            onPrimary={onBuyCredits}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[13px]">
+              <thead>
+                <tr className="border-b border-[#E7EAF2] text-[11px] uppercase tracking-[0.05em] text-[#6E758A]">
+                  <th className="py-2.5 pr-3 font-semibold">Activity</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Change</th>
+                  <th className="py-2.5 pl-3 font-semibold text-right">Balance</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[#F0F2F7]">
+                {ledger.map((item) => (
+                  <tr key={item.id} className="hover:bg-[#F8F9FC]">
+                    <td className="py-3 pr-3">
+                      <div className="font-medium text-[#0F1633]">{item.activity}</div>
+                      <div className="text-[11.5px] text-[#6E758A] flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>{item.timestamp}</span>
+                        {item.note && <span>· {item.note}</span>}
+                        {item.connectionId && item.connectionRef && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenConnection(item.connectionId!)}
+                            className="text-[#118C5B] font-semibold hover:underline cursor-pointer inline-flex items-center gap-0.5"
+                          >
+                            · {item.connectionRef}
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                    <td
+                      className={`py-3 px-3 text-right font-semibold tabular-nums ${
+                        item.change > 0 ? 'text-[#118C5B]' : 'text-[#0F1633]'
+                      }`}
+                    >
+                      {item.change > 0 ? `+${item.change}` : item.change}
+                    </td>
+                    <td className="py-3 pl-3 text-right font-semibold text-[#0F1633] tabular-nums">
+                      {item.balanceAfter}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

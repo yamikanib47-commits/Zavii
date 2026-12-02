@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Building2,
-  Check,
   Eye,
   Gem,
+  Loader2,
   Lock,
+  Receipt,
   ShieldCheck,
   Upload,
   X,
@@ -17,6 +18,7 @@ import {
 } from '../../types/leads';
 import { StatusBadge } from './ProfileSectionsPrimary';
 import { useActionFeedback } from '../feedback/ActionFeedback';
+import { EmptyStateCard, InlineErrorAlert } from '../feedback/StatePrimitives';
 
 const BRAND_OPTIONS = ['Toyota', 'Honda', 'Mazda', 'Nissan', 'Mitsubishi', 'Isuzu', 'Subaru', 'Mercedes-Benz'];
 const CATEGORY_OPTIONS = ['Saloons', 'Hatchbacks', 'SUVs', 'Bakkies / 4x4', 'Commercial'];
@@ -49,21 +51,32 @@ export const AgentProfessionalSection: React.FC<AgentProfessionalProps> = ({
   const [bio, setBio] = useState(profile.professionalBio);
   const [dealershipInfo, setDealershipInfo] = useState(profile.dealershipInfo);
   const [publicFields, setPublicFields] = useState(profile.publicFields);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setEditing(false);
-    onSave(
-      { businessName: businessName.trim() },
-      {
-        businessName: businessName.trim(),
-        businessType,
-        yearsExperience,
-        professionalBio: bio.trim(),
-        dealershipInfo: dealershipInfo.trim(),
-        publicFields,
-      }
-    );
+    if (businessName.trim().length < 2) {
+      setFormError('Enter your agent or trading business name.');
+      return;
+    }
+    setFormError('');
+    setSaving(true);
+    setTimeout(() => {
+      setSaving(false);
+      setEditing(false);
+      onSave(
+        { businessName: businessName.trim() },
+        {
+          businessName: businessName.trim(),
+          businessType,
+          yearsExperience,
+          professionalBio: bio.trim(),
+          dealershipInfo: dealershipInfo.trim(),
+          publicFields,
+        }
+      );
+    }, 300);
   };
 
   return (
@@ -117,7 +130,7 @@ export const AgentProfessionalSection: React.FC<AgentProfessionalProps> = ({
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4">
+        <form noValidate onSubmit={handleSave} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
@@ -128,7 +141,6 @@ export const AgentProfessionalSection: React.FC<AgentProfessionalProps> = ({
                 disabled={!editing}
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
-                required
                 className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] disabled:opacity-75 text-[13.5px] text-[#0F1633]"
               />
             </div>
@@ -232,20 +244,34 @@ export const AgentProfessionalSection: React.FC<AgentProfessionalProps> = ({
             })}
           </div>
 
+          {formError && <InlineErrorAlert message={formError} />}
+
           {editing && (
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setEditing(false)}
-                className="px-4 py-2 rounded-full text-[13px] font-medium text-[#6E758A] cursor-pointer"
+                disabled={saving}
+                onClick={() => {
+                  setBusinessName(profile.businessName);
+                  setBusinessType(profile.businessType);
+                  setYearsExperience(profile.yearsExperience);
+                  setBio(profile.professionalBio);
+                  setDealershipInfo(profile.dealershipInfo);
+                  setPublicFields(profile.publicFields);
+                  setFormError('');
+                  setEditing(false);
+                }}
+                className="px-4 py-2 rounded-full text-[13px] font-medium text-[#6E758A] cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
+                disabled={saving}
+                className="px-5 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                Save professional profile
+                {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {saving ? 'Saving...' : 'Save professional profile'}
               </button>
             </div>
           )}
@@ -339,6 +365,7 @@ export const AgentSpecialisationsSection: React.FC<AgentSpecialisationsProps> = 
   const [categories, setCategories] = useState<string[]>(profile.agentCategories);
   const [vehicleTypes, setVehicleTypes] = useState<string[]>(profile.agentVehicleTypes);
   const [areas, setAreas] = useState<string[]>(profile.serviceAreas);
+  const [saving, setSaving] = useState(false);
 
   const toggle = (
     list: string[],
@@ -457,17 +484,23 @@ export const AgentSpecialisationsSection: React.FC<AgentSpecialisationsProps> = 
         <div className="flex justify-end pt-2">
           <button
             type="button"
-            onClick={() =>
-              onSave({
-                agentBrands: brands,
-                agentCategories: categories,
-                agentVehicleTypes: vehicleTypes,
-                serviceAreas: areas,
-              })
-            }
-            className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
+            disabled={saving}
+            onClick={() => {
+              setSaving(true);
+              setTimeout(() => {
+                setSaving(false);
+                onSave({
+                  agentBrands: brands,
+                  agentCategories: categories,
+                  agentVehicleTypes: vehicleTypes,
+                  serviceAreas: areas,
+                });
+              }, 300);
+            }}
+            className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
-            Save specialisations &amp; areas
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {saving ? 'Saving...' : 'Save specialisations & areas'}
           </button>
         </div>
       </div>
@@ -482,17 +515,34 @@ interface VerificationCentreProps {
   session: AuthSession;
   profile: ProfileStateData;
   onUpdateProfile: (patch: Partial<ProfileStateData>, message?: string) => void;
+  onMarkAccountVerified?: () => void;
 }
 
 export const VerificationCentreSection: React.FC<VerificationCentreProps> = ({
   session,
   profile,
   onUpdateProfile,
+  onMarkAccountVerified,
 }) => {
   const [uploadTarget, setUploadTarget] = useState<'id' | 'business' | null>(null);
   const [progress, setProgress] = useState<number>(0);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [lastFile, setLastFile] = useState<{
+    target: 'id' | 'business';
+    name: string;
+  } | null>(null);
 
-  const simulateUpload = (target: 'id' | 'business', fileName: string) => {
+  const simulateUpload = (
+    target: 'id' | 'business',
+    fileName: string,
+    fileSizeBytes?: number
+  ) => {
+    setUploadError(null);
+    if (fileSizeBytes && fileSizeBytes > 10 * 1024 * 1024) {
+      setUploadError('File exceeds 10 MB. Upload a smaller image or PDF.');
+      return;
+    }
+    setLastFile({ target, name: fileName });
     setUploadTarget(target);
     setProgress(25);
     setTimeout(() => setProgress(70), 250);
@@ -528,6 +578,19 @@ export const VerificationCentreSection: React.FC<VerificationCentreProps> = ({
             Track completed checks and submit any required verification documents.
           </p>
         </div>
+
+        {uploadError && (
+          <InlineErrorAlert
+            message={uploadError}
+            actionLabel={lastFile ? 'Try again' : undefined}
+            onAction={
+              lastFile
+                ? () => simulateUpload(lastFile.target, lastFile.name)
+                : undefined
+            }
+            onDismiss={() => setUploadError(null)}
+          />
+        )}
 
         {/* 1. Phone Verification */}
         <div className="rounded-[16px] border border-[#E7EAF2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -580,21 +643,41 @@ export const VerificationCentreSection: React.FC<VerificationCentreProps> = ({
           )}
 
           {profile.idVerificationStatus !== 'Verified' && (
-            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12px] font-medium cursor-pointer">
-              <Upload className="w-3.5 h-3.5" />
-              {profile.idVerificationStatus === 'Not started'
-                ? 'Upload NRC / Passport'
-                : 'Resubmit ID document'}
-              <input
-                type="file"
-                accept="image/*,.pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  simulateUpload('id', file ? file.name : 'nrc_document.pdf');
-                }}
-              />
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12px] font-medium cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                {profile.idVerificationStatus === 'Not started'
+                  ? 'Upload NRC / Passport'
+                  : 'Resubmit ID document'}
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) simulateUpload('id', file.name, file.size);
+                  }}
+                />
+              </label>
+              {/* PHASE 2 (Zo): Remove preview completion helper once admin KYC webhook updates status. */}
+              {(profile.idVerificationStatus === 'Under review' ||
+                session.accountStatus === 'unverified') &&
+                onMarkAccountVerified && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateProfile(
+                        { idVerificationStatus: 'Verified' },
+                        'Identity verified.'
+                      );
+                      onMarkAccountVerified();
+                    }}
+                    className="px-3.5 py-2 rounded-full bg-[#E8FAF3] text-[#118C5B] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Mark verified (Preview)
+                  </button>
+                )}
+            </div>
           )}
         </div>
 
@@ -779,23 +862,35 @@ export const AgentWalletSection: React.FC<AgentWalletProps> = ({
       <h3 className="text-[15px] font-semibold text-[#0F1633] mb-3">
         Transaction &amp; payment history
       </h3>
-      <div className="divide-y divide-[#F0F2F7]">
-        {transactions.map((tx) => (
-          <div
-            key={tx.id}
-            className="py-3 flex items-center justify-between gap-4 text-[13px]"
-          >
-            <div>
-              <div className="font-medium text-[#0F1633]">{tx.description}</div>
-              <div className="text-[11.5px] text-[#8E95A8]">{tx.date}</div>
+      {transactions.length === 0 ? (
+        <EmptyStateCard
+          icon={<Receipt className="w-4 h-4" />}
+          title="No transactions yet"
+          description="Credit bundle purchases and subscription charges appear here."
+          primaryLabel="Buy 5 credits"
+          onPrimary={() =>
+            handleConfirmCreditBundle(5, '5 connection credits bundle', 'K150')
+          }
+        />
+      ) : (
+        <div className="divide-y divide-[#F0F2F7]">
+          {transactions.map((tx) => (
+            <div
+              key={tx.id}
+              className="py-3 flex items-center justify-between gap-4 text-[13px]"
+            >
+              <div>
+                <div className="font-medium text-[#0F1633]">{tx.description}</div>
+                <div className="text-[11.5px] text-[#8E95A8]">{tx.date}</div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="font-semibold text-[#0F1633] tabular-nums">{tx.amount}</div>
+                <div className="text-[11px] text-[#118C5B] font-medium">{tx.status}</div>
+              </div>
             </div>
-            <div className="text-right shrink-0">
-              <div className="font-semibold text-[#0F1633] tabular-nums">{tx.amount}</div>
-              <div className="text-[11px] text-[#118C5B] font-medium">{tx.status}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   </div>
   );

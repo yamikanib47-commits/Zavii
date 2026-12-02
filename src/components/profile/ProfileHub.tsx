@@ -283,6 +283,9 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
               setProfile((prev) => ({ ...prev, ...pPatch }));
               if (msg) showToast(msg);
             }}
+            onMarkAccountVerified={() =>
+              onUpdateSession({ accountStatus: 'active', restrictionReason: undefined })
+            }
           />
         );
       case 'wallet':

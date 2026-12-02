@@ -195,6 +195,12 @@ export type UserRole = 'buyer' | 'seller' | 'agent';
 
 export type AgentApprovalStatus = 'none' | 'pending' | 'approved';
 
+export type AccountRestrictionStatus =
+  | 'active'
+  | 'unverified'
+  | 'restricted'
+  | 'suspended';
+
 export interface AuthSession {
   isAuthenticated: boolean;
   role: UserRole;
@@ -205,6 +211,8 @@ export interface AuthSession {
   email?: string;
   businessName?: string;
   agentStatus: AgentApprovalStatus;
+  accountStatus?: AccountRestrictionStatus;
+  restrictionReason?: string;
   profileCompleted: boolean;
 }
 

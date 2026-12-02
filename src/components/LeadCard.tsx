@@ -1,11 +1,12 @@
 import React from 'react';
-import { Car, ShieldCheck } from 'lucide-react';
+import { Bookmark, Car, ShieldCheck } from 'lucide-react';
 import { OpportunityRequest } from '../types/leads';
 
 export interface UniformRequestCardProps {
   title: string;
   badgeText: string;
   badgeHighlight?: boolean;
+  headerAction?: React.ReactNode;
   leftPrimary: string;
   leftLabel: string;
   leftSecondary: string;
@@ -52,6 +53,7 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
   title,
   badgeText,
   badgeHighlight = true,
+  headerAction,
   leftPrimary,
   leftLabel,
   leftSecondary,
@@ -83,16 +85,19 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
             {title}
           </h3>
         </div>
-        <span
-          className={`inline-flex items-center px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
-            badgeHighlight
-              ? 'bg-[#66F7C2] text-[#0F1633]'
-              : 'bg-[#D8DCEC] text-[#0F1633]'
-          }`}
-        >
-          <span className="sm:hidden">{compactBadgeText}</span>
-          <span className="hidden sm:inline">{badgeText}</span>
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {headerAction}
+          <span
+            className={`inline-flex items-center px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-[11.5px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+              badgeHighlight
+                ? 'bg-[#66F7C2] text-[#0F1633]'
+                : 'bg-[#D8DCEC] text-[#0F1633]'
+            }`}
+          >
+            <span className="sm:hidden">{compactBadgeText}</span>
+            <span className="hidden sm:inline">{badgeText}</span>
+          </span>
+        </div>
       </div>
 
       {/* Middle Row: Left Metric — Curved Dashed Arc — Right Metric */}
@@ -216,12 +221,16 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
 interface LeadCardProps {
   opportunity: OpportunityRequest;
   hasOffer: boolean;
+  isSaved?: boolean;
+  onToggleSave?: (id: string) => void;
   onViewOpportunity: (opportunity: OpportunityRequest) => void;
 }
 
 export const LeadCard: React.FC<LeadCardProps> = ({
   opportunity,
   hasOffer,
+  isSaved = false,
+  onToggleSave,
   onViewOpportunity,
 }) => {
   const isSeller = opportunity.direction === 'seller';
@@ -239,6 +248,31 @@ export const LeadCard: React.FC<LeadCardProps> = ({
           : `${opportunity.feeDisplay} fee`
       }
       badgeHighlight={!isInactive && !opportunity.approachingExpiry}
+      headerAction={
+        onToggleSave ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave(opportunity.id);
+            }}
+            aria-label={isSaved ? 'Remove saved opportunity' : 'Save opportunity'}
+            aria-pressed={isSaved}
+            title={isSaved ? 'Saved' : 'Save opportunity'}
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              isSaved
+                ? 'bg-[#E8FAF3] text-[#118C5B]'
+                : 'text-[#8E95A8] hover:text-[#0F1633] hover:bg-[#F3F5F8]'
+            }`}
+          >
+            <Bookmark
+              className="w-3.5 h-3.5"
+              strokeWidth={2}
+              fill={isSaved ? '#118C5B' : 'none'}
+            />
+          </button>
+        ) : undefined
+      }
       leftPrimary={opportunity.budgetDisplay}
       leftLabel={isSeller ? 'Asking price' : 'Buyer budget'}
       leftSecondary={opportunity.yearLabel}

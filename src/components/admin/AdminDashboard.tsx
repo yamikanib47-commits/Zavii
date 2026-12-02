@@ -12,6 +12,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Percent,
+  RefreshCw,
   Settings,
   ShieldAlert,
   UserCog,
@@ -54,6 +55,7 @@ import {
   AdminToast,
   AdminToastMessage,
 } from './AdminPrimitives';
+import { AdminTableSkeleton, ErrorStateCard } from '../feedback/StatePrimitives';
 import { AdminOverviewView } from './AdminOverviewView';
 import {
   ConnectionsManagementView,
@@ -140,6 +142,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Global feedback state
   const [confirmState, setConfirmState] = useState<AdminConfirmState | null>(null);
   const [toast, setToast] = useState<AdminToastMessage | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [adminLoadError, setAdminLoadError] = useState<string | null>(null);
+
+  // PHASE 2 (Zo): Replace simulated refresh with live admin section query + error boundary.
+  const handleRefreshSection = () => {
+    setAdminLoadError(null);
+    setIsRefreshing(true);
+    window.setTimeout(() => {
+      setIsRefreshing(false);
+    }, 450);
+  };
 
   const pushToast = (message: string, tone: 'success' | 'error' = 'success') => {
     setToast({ id: Date.now(), message, tone });
@@ -608,6 +621,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={handleRefreshSection}
+              disabled={isRefreshing}
+              aria-label="Refresh section"
+              title="Refresh data"
+              className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] border border-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
               onClick={() => handleSelectSection('reports')}
               aria-label="Open priority alerts and moderation"
               className="relative h-9 px-3 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] border border-[#E7EAF2] text-[#0F1633] text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -635,6 +659,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* Active Page Viewport */}
         <main className="flex-1 max-w-[1280px] w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-10">
+          {isRefreshing ? (
+            <AdminTableSkeleton rows={6} />
+          ) : adminLoadError ? (
+            <ErrorStateCard
+              title="Unable to load admin records"
+              description={adminLoadError}
+              retryLabel="Retry"
+              onRetry={handleRefreshSection}
+            />
+          ) : (
+            <>
           {section === 'dashboard' && (
             <AdminOverviewView
               dateRange={dateRange}
@@ -722,6 +757,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {section === 'account' && (
             <AdminAccountView onSignOut={handleRequestSignOut} />
+          )}
+            </>
           )}
         </main>
       </div>

@@ -10,13 +10,19 @@ import {
   Undo2,
 } from 'lucide-react';
 import {
+  AccountRestrictionStatus,
   CommissionPayer,
   ConsumerOfferStatus,
   NegotiationEntry,
   OfferStatus,
   SourcingMethod,
 } from '../../types/leads';
+import { SubscriptionStatus } from '../wallet/walletTypes';
 import { useActionFeedback } from '../feedback/ActionFeedback';
+import {
+  AccessRestrictionBanner,
+  InlineErrorAlert,
+} from '../feedback/StatePrimitives';
 
 export type UnifiedOfferStatus = OfferStatus | ConsumerOfferStatus;
 
@@ -88,6 +94,11 @@ interface OfferDetailsAndNegotiationProps {
   offer: OfferDetailModel;
   viewerRole: 'requester' | 'agent';
   hasConnection?: boolean;
+  accountStatus?: AccountRestrictionStatus;
+  credits?: number;
+  membershipStatus?: SubscriptionStatus;
+  onResolveRestriction?: () => void;
+  onBrowseOpportunities?: () => void;
   onBack: () => void;
   onAcceptOffer: () => void;
   onDeclineOffer: () => void;
@@ -103,6 +114,11 @@ export const OfferDetailsAndNegotiation: React.FC<
   offer,
   viewerRole,
   hasConnection,
+  accountStatus = 'active',
+  credits,
+  membershipStatus,
+  onResolveRestriction,
+  onBrowseOpportunities,
   onBack,
   onAcceptOffer,
   onDeclineOffer,
@@ -113,6 +129,14 @@ export const OfferDetailsAndNegotiation: React.FC<
 }) => {
   const { requestConfirmation, closeAll } = useActionFeedback();
   const [showCounterForm, setShowCounterForm] = useState(false);
+
+  const isAccountBlocked = accountStatus !== 'active';
+  const isZeroCredits = viewerRole === 'agent' && credits === 0;
+  const isInactiveMembership =
+    viewerRole === 'agent' &&
+    (membershipStatus === 'Expired' || membershipStatus === 'Cancelled');
+  const cannotFinalizeAgentConnection =
+    isAccountBlocked || isZeroCredits || isInactiveMembership;
 
   const [counterPriceDigits, setCounterPriceDigits] = useState(
     parseDigits(offer.proposedPrice)
@@ -273,6 +297,28 @@ export const OfferDetailsAndNegotiation: React.FC<
             <strong>Agreed terms locked:</strong> Any subsequent changes after acceptance must be agreed inside your Connection.
           </span>
         </div>
+      )}
+
+      {isAccountBlocked && !isTerminal && (
+        <AccessRestrictionBanner
+          kind={
+            accountStatus === 'suspended'
+              ? 'suspended'
+              : accountStatus === 'restricted'
+              ? 'restricted'
+              : 'unverified'
+          }
+          actionLabel={accountStatus === 'unverified' ? 'Verify account' : 'Contact support'}
+          onAction={onResolveRestriction}
+        />
+      )}
+
+      {!isAccountBlocked && (isZeroCredits || isInactiveMembership) && !isTerminal && (
+        <AccessRestrictionBanner
+          kind={isZeroCredits ? 'zero-credits' : 'inactive-membership'}
+          actionLabel={isZeroCredits ? 'Buy Connections' : 'Renew Plan'}
+          onAction={onResolveRestriction}
+        />
       )}
 
       {(offer.status === 'Declined' ||
@@ -586,11 +632,7 @@ export const OfferDetailsAndNegotiation: React.FC<
             </div>
           </div>
 
-          {formError && (
-            <p role="alert" className="text-[12px] font-medium text-[#B91C1C]">
-              {formError}
-            </p>
-          )}
+          {formError && <InlineErrorAlert message={formError} />}
 
           <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <button
@@ -719,8 +761,9 @@ export const OfferDetailsAndNegotiation: React.FC<
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
+                  disabled={cannotFinalizeAgentConnection || isAccountBlocked}
                   onClick={onAcceptOffer}
-                  className="min-h-[46px] px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
+                  className="min-h-[46px] px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-50 disabled:cursor-not-allowed text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
                 >
                   {offer.status === 'Counteroffer Received'
                     ? 'Accept Counteroffer'
@@ -728,8 +771,9 @@ export const OfferDetailsAndNegotiation: React.FC<
                 </button>
                 <button
                   type="button"
+                  disabled={isAccountBlocked}
                   onClick={openCounterEditor}
-                  className="min-h-[46px] px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[46px] px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
                   Counteroffer
@@ -783,10 +827,22 @@ export const OfferDetailsAndNegotiation: React.FC<
               {viewerRole === 'agent' && onSimulateAcceptance && (
                 <button
                   type="button"
-                  onClick={onSimulateAcceptance}
+                  onClick={() => {
+                    if (cannotFinalizeAgentConnection && onResolveRestriction) {
+                      onResolveRestriction();
+                      return;
+                    }
+                    onSimulateAcceptance();
+                  }}
                   className="w-full min-h-[46px] px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
                 >
-                  Simulate Requester Acceptance → Create Connection
+                  {cannotFinalizeAgentConnection
+                    ? isZeroCredits
+                      ? 'Buy Connections to Accept'
+                      : isInactiveMembership
+                      ? 'Renew Membership to Connect'
+                      : 'Resolve Account Access'
+                    : 'Simulate Requester Acceptance → Create Connection'}
                 </button>
               )}
               <button
@@ -835,6 +891,34 @@ export const OfferDetailsAndNegotiation: React.FC<
                   ? 'Withdraw Counteroffer'
                   : 'Withdraw Offer'}
               </button>
+            </div>
+          )}
+
+          {isTerminal && !(isAccepted && hasConnection && onViewConnection) && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-[12.5px] text-[#6E758A]">
+                {offer.status === 'Accepted'
+                  ? 'This offer was accepted. Check Connections for next steps.'
+                  : `Negotiation ended (${offer.status.toLowerCase()}).`}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {onBrowseOpportunities && (
+                  <button
+                    type="button"
+                    onClick={onBrowseOpportunities}
+                    className="min-h-[40px] px-4 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
+                  >
+                    Browse Opportunities
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="min-h-[40px] px-4 rounded-full bg-[#EEF0F6] hover:bg-[#E1E5F0] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
+                >
+                  Back to Offers
+                </button>
+              </div>
             </div>
           )}
         </div>

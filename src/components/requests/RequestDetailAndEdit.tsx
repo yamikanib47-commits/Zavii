@@ -6,6 +6,7 @@ import {
   Car,
   CheckCircle2,
   Clock,
+  Loader2,
   MapPin,
   PauseCircle,
   Pencil,
@@ -23,6 +24,7 @@ import {
 } from '../../types/leads';
 import { ZAMBIAN_CITIES } from '../../data/leads';
 import { useActionFeedback } from '../feedback/ActionFeedback';
+import { InlineErrorAlert } from '../feedback/StatePrimitives';
 
 const BUYER_CATEGORIES: { id: Exclude<CarCategory, 'all'>; label: string }[] = [
   { id: 'sedan', label: 'Saloon / Sedan' },
@@ -188,6 +190,7 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
   );
   const [notes, setNotes] = useState(request.notes);
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
 
   const isDirty = useMemo(() => {
@@ -236,7 +239,7 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
     onCancel();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericBudget = Number(priceDigits);
     if (!makeModel.trim()) {
@@ -247,6 +250,11 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
       setError('Enter a valid amount in Kwacha.');
       return;
     }
+
+    setError(null);
+    setIsSaving(true);
+    await new Promise((r) => setTimeout(r, 220));
+    setIsSaving(false);
 
     const formattedAmount = formatKwacha(priceDigits);
     const trimmedMake = makeModel.trim();
@@ -634,25 +642,30 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
           </div>
         </div>
 
-        {error && (
-          <p role="alert" className="text-[12.5px] font-medium text-[#B91C1C]">
-            {error}
-          </p>
-        )}
+        {error && <InlineErrorAlert message={error} />}
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2 border-t border-[#F0F2F7]">
           <button
             type="button"
+            disabled={isSaving}
             onClick={handleRequestCancel}
-            className="min-h-[44px] px-5 rounded-full bg-[#EEF0F6] hover:bg-[#E1E5F0] text-[#0F1633] text-[13px] font-medium cursor-pointer"
+            className="min-h-[44px] px-5 rounded-full bg-[#EEF0F6] hover:bg-[#E1E5F0] disabled:opacity-50 text-[#0F1633] text-[13px] font-medium cursor-pointer"
           >
             Cancel editing
           </button>
           <button
             type="submit"
-            className="min-h-[44px] px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
+            disabled={isSaving}
+            className="min-h-[44px] px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-60 text-[#0F1633] text-[13.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
-            Save changes
+            {isSaving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Saving changes...
+              </>
+            ) : (
+              'Save changes'
+            )}
           </button>
         </div>
       </form>

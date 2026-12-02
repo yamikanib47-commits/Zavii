@@ -119,8 +119,15 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
           <div className="max-h-44 overflow-y-auto space-y-0.5">
             {filtered.length === 0 ? (
-              <div className="px-2.5 py-2 text-[12px] text-[#6E758A]">
-                No matches found
+              <div className="px-2.5 py-2.5 flex items-center justify-between gap-2 text-[12px] text-[#6E758A]">
+                <span>No matches found</span>
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="text-[#118C5B] font-semibold hover:underline cursor-pointer"
+                >
+                  Clear
+                </button>
               </div>
             ) : (
               filtered.map((opt) => {
@@ -455,9 +462,16 @@ export const OpportunitiesFilterPage: React.FC<OpportunitiesFilterPageProps> = (
             </div>
 
             {visibleMakes.length === 0 ? (
-              <p className="text-[12.5px] text-[#6E758A]">
-                No vehicle makes match &ldquo;{makeQuery}&rdquo;.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] bg-white border border-[#E7EAF2] px-3.5 py-2.5 text-[12.5px] text-[#6E758A]">
+                <span>No vehicle makes match &ldquo;{makeQuery}&rdquo;.</span>
+                <button
+                  type="button"
+                  onClick={() => setMakeQuery('')}
+                  className="font-semibold text-[#118C5B] hover:underline cursor-pointer"
+                >
+                  Clear search
+                </button>
+              </div>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {visibleMakes.map((make) => {

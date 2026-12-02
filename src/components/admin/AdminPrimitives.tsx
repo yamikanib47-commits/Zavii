@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AdminActivityEvent, AdminSectionId } from '../../types/admin';
+import { AdminTableSkeleton, ErrorStateCard } from '../feedback/StatePrimitives';
 
 /* -------------------------------------------------------------------------- */
 /* 1. STATUS BADGE (Semantic tint + explicit label)                           */
@@ -372,6 +373,9 @@ interface DataTableProps<T> {
   emptyTitle?: string;
   emptyDescription?: string;
   onResetFilters?: () => void;
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export function DataTable<T>({
@@ -384,6 +388,9 @@ export function DataTable<T>({
   emptyTitle = 'No matching records',
   emptyDescription = 'Try adjusting your search query or clearing active filters.',
   onResetFilters,
+  isLoading = false,
+  error = null,
+  onRetry,
 }: DataTableProps<T>) {
   const [sortKey, setSortKey] = React.useState<string | null>(null);
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc'>('asc');
@@ -425,6 +432,21 @@ export function DataTable<T>({
       setSortDir('asc');
     }
   };
+
+  if (isLoading) {
+    return <AdminTableSkeleton rows={pageSize} />;
+  }
+
+  if (error) {
+    return (
+      <ErrorStateCard
+        title="Couldn't load records"
+        description={error}
+        retryLabel="Retry"
+        onRetry={onRetry}
+      />
+    );
+  }
 
   if (rows.length === 0) {
     return (

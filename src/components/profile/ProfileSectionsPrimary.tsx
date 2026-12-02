@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
 import {
-  AlertCircle,
   Camera,
   Check,
   ChevronRight,
+  Loader2,
   Lock,
   Mail,
   MapPin,
@@ -24,6 +24,10 @@ import {
   CITY_TO_PROVINCE,
   ZAMBIAN_PROVINCES,
 } from './profileDefaults';
+import {
+  AccessRestrictionBanner,
+  InlineErrorAlert,
+} from '../feedback/StatePrimitives';
 
 const CITIES: Exclude<ZambianCity, 'All Zambia'>[] = [
   'Lusaka',
@@ -91,6 +95,23 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
 
   return (
     <div className="space-y-4">
+      {session.accountStatus && session.accountStatus !== 'active' && (
+        <AccessRestrictionBanner
+          kind={session.accountStatus}
+          description={session.restrictionReason}
+          actionLabel={
+            session.accountStatus === 'unverified'
+              ? 'Verify account'
+              : 'Contact support'
+          }
+          onAction={() =>
+            onNavigate(
+              session.accountStatus === 'unverified' ? 'verification' : 'help'
+            )
+          }
+        />
+      )}
+
       {/* Main Summary Card */}
       <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -161,10 +182,16 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('verification')}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8FAF3] text-[#118C5B] text-[11.5px] font-semibold cursor-pointer hover:bg-[#d8f6ea]"
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                session.accountStatus === 'unverified'
+                  ? 'bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]/70'
+                  : 'bg-[#E8FAF3] text-[#118C5B] hover:bg-[#d8f6ea]'
+              }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              {session.role === 'agent'
+              {session.accountStatus === 'unverified'
+                ? 'Verification required'
+                : session.role === 'agent'
                 ? profile.idVerificationStatus === 'Verified'
                   ? 'Phone + NRC verified'
                   : 'Phone verified'
@@ -528,27 +555,24 @@ export const PersonalInfoSection: React.FC<PersonalInfoProps> = ({
           </select>
         </div>
 
-        {error && (
-          <div className="flex items-center gap-2 text-[12px] text-[#991B1B] bg-[#FEE2E2] px-3.5 py-2.5 rounded-xl">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            {error}
-          </div>
-        )}
+        {error && <InlineErrorAlert message={error} />}
 
         {editing && (
           <div className="pt-2 flex items-center justify-end gap-2.5">
             <button
               type="button"
+              disabled={saving}
               onClick={handleCancel}
-              className="px-4 py-2 rounded-full text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+              className="px-4 py-2 rounded-full text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer disabled:opacity-60"
+              className="px-5 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
+              {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               {saving ? 'Saving...' : 'Save changes'}
             </button>
           </div>
@@ -585,6 +609,7 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
   const [verifyingNewPhone, setVerifyingNewPhone] = useState(false);
   const [otpInput, setOtpInput] = useState('482913');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const nextFormattedPhone = `+260 ${primaryDigits.trim()}`;
   const phoneChanged = nextFormattedPhone !== session.phone;
@@ -595,6 +620,10 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
       setError('Enter a valid 9-digit Zambian mobile number without the leading 0.');
       return;
     }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address or leave the email field blank.');
+      return;
+    }
     setError('');
 
     if (phoneChanged && !verifyingNewPhone) {
@@ -603,36 +632,45 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
       return;
     }
 
-    onSave(
-      {
-        email: email.trim(),
-        preferredContact:
-          preferredContact === 'SMS' ? 'Phone call' : preferredContact,
-      },
-      {
-        altPhone: altPhone.trim(),
-        preferredContact,
-        emailStatus: email.trim()
-          ? email.trim() === session.email
-            ? profile.emailStatus
-            : 'Submitted'
-          : 'Not started',
-      },
-      'Contact preferences saved.'
-    );
+    setSaving(true);
+    setTimeout(() => {
+      setSaving(false);
+      onSave(
+        {
+          email: email.trim(),
+          preferredContact:
+            preferredContact === 'SMS' ? 'Phone call' : preferredContact,
+        },
+        {
+          altPhone: altPhone.trim(),
+          preferredContact,
+          emailStatus: email.trim()
+            ? email.trim() === session.email
+              ? profile.emailStatus
+              : 'Submitted'
+            : 'Not started',
+        },
+        'Contact preferences saved.'
+      );
+    }, 300);
   };
 
   const handleVerifyNewPhoneOtp = () => {
-    if (otpInput.trim().length < 4) {
+    if (otpInput.replace(/\D/g, '').length < 6) {
       setError('Enter the 6-digit verification code.');
       return;
     }
-    setVerifyingNewPhone(false);
-    onSave(
-      { phone: nextFormattedPhone },
-      { phoneStatus: 'Verified' },
-      'New primary phone number verified and saved.'
-    );
+    setError('');
+    setSaving(true);
+    setTimeout(() => {
+      setSaving(false);
+      setVerifyingNewPhone(false);
+      onSave(
+        { phone: nextFormattedPhone },
+        { phoneStatus: 'Verified' },
+        'New primary phone number verified and saved.'
+      );
+    }, 300);
   };
 
   return (
@@ -789,18 +827,20 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
           </p>
         </div>
 
-        {error && (
-          <div className="text-[12px] text-[#991B1B] bg-[#FEE2E2] px-3.5 py-2.5 rounded-xl">
-            {error}
-          </div>
-        )}
+        {error && <InlineErrorAlert message={error} />}
 
         <div className="flex justify-end">
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
+            disabled={saving}
+            className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
-            {phoneChanged ? 'Verify & save phone' : 'Save contact details'}
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {saving
+              ? 'Saving...'
+              : phoneChanged
+              ? 'Verify & save phone'
+              : 'Save contact details'}
           </button>
         </div>
       </form>
@@ -828,6 +868,8 @@ export const BuyerPreferencesSection: React.FC<BuyerPreferencesProps> = ({
   const [budgetRange, setBudgetRange] = useState(profile.buyerBudgetRange);
   const [preferredContact, setPreferredContact] = useState(profile.preferredContact);
   const [offerAlerts, setOfferAlerts] = useState(profile.notifications.marketplace.newOffers);
+  const [saving, setSaving] = useState(false);
+  const [prefError, setPrefError] = useState('');
 
   const toggleItem = <T extends string>(
     list: T[],
@@ -989,28 +1031,41 @@ export const BuyerPreferencesSection: React.FC<BuyerPreferencesProps> = ({
           </button>
         </div>
 
+        {prefError && <InlineErrorAlert message={prefError} />}
+
         <div className="flex justify-end pt-2">
           <button
             type="button"
-            onClick={() =>
-              onSave({
-                buyerBrands: brands,
-                buyerTypes: types,
-                buyerLocations: locations,
-                buyerBudgetRange: budgetRange,
-                preferredContact,
-                notifications: {
-                  ...profile.notifications,
-                  marketplace: {
-                    ...profile.notifications.marketplace,
-                    newOffers: offerAlerts,
+            disabled={saving}
+            onClick={() => {
+              if (locations.length === 0) {
+                setPrefError('Select at least one Zambian city.');
+                return;
+              }
+              setPrefError('');
+              setSaving(true);
+              setTimeout(() => {
+                setSaving(false);
+                onSave({
+                  buyerBrands: brands,
+                  buyerTypes: types,
+                  buyerLocations: locations,
+                  buyerBudgetRange: budgetRange,
+                  preferredContact,
+                  notifications: {
+                    ...profile.notifications,
+                    marketplace: {
+                      ...profile.notifications.marketplace,
+                      newOffers: offerAlerts,
+                    },
                   },
-                },
-              })
-            }
-            className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
+                });
+              }, 300);
+            }}
+            className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
-            Save preferences
+            {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            {saving ? 'Saving...' : 'Save preferences'}
           </button>
         </div>
       </div>
@@ -1038,6 +1093,8 @@ export const SellerProfileSection: React.FC<SellerProfileProps> = ({
   const [sellerName, setSellerName] = useState(session.fullName);
   const [city, setCity] = useState<Exclude<ZambianCity, 'All Zambia'>>(session.city);
   const [sellerType, setSellerType] = useState(profile.sellerType);
+  const [saving, setSaving] = useState(false);
+  const [sellerError, setSellerError] = useState('');
 
   return (
     <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5">
@@ -1134,15 +1191,28 @@ export const SellerProfileSection: React.FC<SellerProfileProps> = ({
         </p>
       </div>
 
+      {sellerError && <InlineErrorAlert message={sellerError} />}
+
       <div className="flex justify-end">
         <button
           type="button"
-          onClick={() =>
-            onSave({ fullName: sellerName.trim(), city }, { sellerType })
-          }
-          className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold cursor-pointer"
+          disabled={saving}
+          onClick={() => {
+            if (sellerName.trim().length < 2) {
+              setSellerError('Please enter your seller name.');
+              return;
+            }
+            setSellerError('');
+            setSaving(true);
+            setTimeout(() => {
+              setSaving(false);
+              onSave({ fullName: sellerName.trim(), city }, { sellerType });
+            }, 300);
+          }}
+          className="px-5 py-2.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
         >
-          Save seller profile
+          {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+          {saving ? 'Saving...' : 'Save seller profile'}
         </button>
       </div>
     </div>

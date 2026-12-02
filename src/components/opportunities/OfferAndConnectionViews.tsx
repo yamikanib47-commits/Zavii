@@ -1,16 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   CheckCircle2,
+  FileText,
   Flag,
   Link2,
+  Loader2,
   MessageCircle,
   Phone,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import {
+  AccountRestrictionStatus,
   AgentConnection,
   AgentOffer,
   ConnectionMilestone,
@@ -28,6 +32,13 @@ import {
   OfferDetailModel,
   OfferDetailsAndNegotiation,
 } from '../offers/OfferDetailsAndNegotiation';
+import { SubscriptionStatus } from '../wallet/walletTypes';
+import {
+  AccessRestrictionBanner,
+  EmptyStateCard,
+  InlineErrorAlert,
+  UnavailableContentCard,
+} from '../feedback/StatePrimitives';
 
 const OFFER_STATUS_FILTERS: ('All' | OfferStatus)[] = [
   'All',
@@ -89,6 +100,10 @@ interface MyOffersWorkspaceProps {
   offers: AgentOffer[];
   connections: AgentConnection[];
   selectedOfferId?: string | null;
+  accountStatus?: AccountRestrictionStatus;
+  credits?: number;
+  membershipStatus?: SubscriptionStatus;
+  onResolveRestriction?: () => void;
   onSelectOffer?: (offerId: string | null) => void;
   onAcceptOfferToConnection: (offer: AgentOffer) => AgentConnection;
   onDeclineOffer: (offerId: string) => void;
@@ -102,6 +117,10 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   offers,
   connections,
   selectedOfferId: controlledOfferId,
+  accountStatus = 'active',
+  credits,
+  membershipStatus,
+  onResolveRestriction,
   onSelectOffer,
   onAcceptOfferToConnection,
   onDeclineOffer,
@@ -150,6 +169,19 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
           setCreatedConnection(null);
           setSelectedOfferId(null);
         }}
+      />
+    );
+  }
+
+  if (selectedOfferId && !liveOffer) {
+    return (
+      <UnavailableContentCard
+        title="Offer unavailable"
+        description="This offer was removed or is no longer active."
+        backLabel="Back to Offers"
+        onBack={() => setSelectedOfferId(null)}
+        secondaryLabel="Browse Opportunities"
+        onSecondary={onBackToOpportunities}
       />
     );
   }
@@ -220,6 +252,14 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
         offer={detailModel}
         viewerRole="agent"
         hasConnection={Boolean(linkedConn)}
+        accountStatus={accountStatus}
+        credits={credits}
+        membershipStatus={membershipStatus}
+        onResolveRestriction={onResolveRestriction}
+        onBrowseOpportunities={() => {
+          setSelectedOfferId(null);
+          onBackToOpportunities();
+        }}
         onBack={() => setSelectedOfferId(null)}
         onAcceptOffer={triggerAgreement}
         onSimulateAcceptance={triggerAgreement}
@@ -251,6 +291,31 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
         </button>
       </div>
 
+      {accountStatus !== 'active' && (
+        <AccessRestrictionBanner
+          kind={
+            accountStatus === 'suspended'
+              ? 'suspended'
+              : accountStatus === 'restricted'
+              ? 'restricted'
+              : 'unverified'
+          }
+          actionLabel={accountStatus === 'unverified' ? 'Verify account' : 'Contact support'}
+          onAction={onResolveRestriction}
+        />
+      )}
+
+      {accountStatus === 'active' &&
+        (credits === 0 ||
+          membershipStatus === 'Expired' ||
+          membershipStatus === 'Cancelled') && (
+          <AccessRestrictionBanner
+            kind={credits === 0 ? 'zero-credits' : 'inactive-membership'}
+            actionLabel={credits === 0 ? 'Buy Connections' : 'Renew Plan'}
+            onAction={onResolveRestriction}
+          />
+        )}
+
       {/* Status Filter Pills */}
       <div className="flex flex-wrap gap-1.5">
         {OFFER_STATUS_FILTERS.map((f) => {
@@ -273,21 +338,19 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
       </div>
 
       {filteredOffers.length === 0 ? (
-        <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
-          <div className="text-[14px] font-semibold text-[#0F1633]">
-            No {filter === 'All' ? '' : filter.toLowerCase() + ' '}offers
-          </div>
-          <p className="text-[12.5px] text-[#6E758A]">
-            Explore open vehicle requests and submit an offer to see it here.
-          </p>
-          <button
-            type="button"
-            onClick={onBackToOpportunities}
-            className="mt-2 px-5 py-2 rounded-full bg-[#66F7C2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
-          >
-            Browse Opportunities
-          </button>
-        </div>
+        <EmptyStateCard
+          icon={<FileText className="w-5 h-5" />}
+          title={offers.length === 0 ? 'No offers sent yet' : `No ${filter.toLowerCase()} offers`}
+          description={
+            offers.length === 0
+              ? 'Browse open buyer and seller requests and submit an offer to see it here.'
+              : 'No offers match this status filter right now.'
+          }
+          primaryLabel={offers.length === 0 ? 'Browse Opportunities' : 'Show all offers'}
+          onPrimary={offers.length === 0 ? onBackToOpportunities : () => setFilter('All')}
+          secondaryLabel={offers.length > 0 ? 'Browse Opportunities' : undefined}
+          onSecondary={offers.length > 0 ? onBackToOpportunities : undefined}
+        />
       ) : (
         <div className="space-y-3.5">
           {filteredOffers.map((offer) => {
@@ -340,6 +403,9 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
 interface ConnectionsWorkspaceProps {
   connections: AgentConnection[];
   selectedConnectionId: string | null;
+  viewerRole?: 'agent' | 'consumer';
+  accountStatus?: AccountRestrictionStatus;
+  onResolveRestriction?: () => void;
   onSelectConnection: (id: string | null) => void;
   onUpdateMilestone: (connId: string, milestone: ConnectionMilestone) => void;
   onMarkVehicleCompleted: (connId: string) => void;
@@ -351,6 +417,9 @@ interface ConnectionsWorkspaceProps {
 export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
   connections,
   selectedConnectionId,
+  viewerRole = 'agent',
+  accountStatus = 'active',
+  onResolveRestriction,
   onSelectConnection,
   onUpdateMilestone,
   onMarkVehicleCompleted,
@@ -360,11 +429,30 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
 }) => {
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [issueNote, setIssueNote] = useState('Schedule delay or unresponsive contact');
-  const { requestConfirmation, closeAll } = useActionFeedback();
+  const [issueError, setIssueError] = useState<string | null>(null);
+  const [isReportingIssue, setIsReportingIssue] = useState(false);
+  const [updatingStage, setUpdatingStage] = useState<ConnectionMilestone | null>(null);
+  const [stageNotice, setStageNotice] = useState<string | null>(null);
+  const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
   const { openDocument } = useLegal();
 
   const activeConnection =
     connections.find((c) => c.id === selectedConnectionId) || null;
+
+  if (selectedConnectionId && !activeConnection) {
+    return (
+      <UnavailableContentCard
+        title="Connection unavailable"
+        description="This connection was archived or is no longer active in your workspace."
+        backLabel="Back to Connections"
+        onBack={() => onSelectConnection(null)}
+        secondaryLabel={
+          viewerRole === 'consumer' ? 'Review offers' : 'Browse Opportunities'
+        }
+        onSecondary={onBackToOpportunities}
+      />
+    );
+  }
 
   /* Dedicated Connection Details Page */
   if (activeConnection) {
@@ -409,6 +497,36 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
           </span>
         </div>
 
+        {accountStatus !== 'active' && !isCancelled && (
+          <AccessRestrictionBanner
+            kind={
+              accountStatus === 'suspended'
+                ? 'suspended'
+                : accountStatus === 'restricted'
+                ? 'restricted'
+                : 'unverified'
+            }
+            actionLabel={accountStatus === 'unverified' ? 'Verify account' : 'Contact support'}
+            onAction={onResolveRestriction}
+          />
+        )}
+
+        {isCancelled && (
+          <div className="rounded-[18px] bg-[#FEF2F2] border border-[#FECACA] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-[#991B1B]">
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              This connection is cancelled and can no longer be updated.
+            </span>
+            <button
+              type="button"
+              onClick={onBackToOpportunities}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-[#FECACA] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
+            >
+              {viewerRole === 'consumer' ? 'Review offers' : 'Browse opportunities'}
+            </button>
+          </div>
+        )}
+
         {/* Connection Summary Card */}
         <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
@@ -424,8 +542,12 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
                   <ShieldCheck className="w-4 h-4 text-[#118C5B] shrink-0" />
                 </div>
                 <div className="text-[12px] text-[#6E758A] truncate">
-                  {activeConnection.direction === 'seller' ? 'Seller' : 'Buyer'} ·{' '}
-                  {activeConnection.location}
+                  {viewerRole === 'consumer'
+                    ? 'Verified Agent'
+                    : activeConnection.direction === 'seller'
+                    ? 'Seller'
+                    : 'Buyer'}{' '}
+                  · {activeConnection.location}
                 </div>
               </div>
             </div>
@@ -499,22 +621,37 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
               Connection Progress
             </h2>
             <span className="text-[11.5px] text-[#6E758A]">
-              Tap a stage to update
+              {isCancelled ? 'History locked' : 'Tap a stage to update'}
             </span>
           </div>
+
+          {stageNotice && (
+            <div className="rounded-[12px] bg-[#E8FAF3] border border-[#A7F3D0] px-3.5 py-2 text-[12px] font-medium text-[#065F46] flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#118C5B] shrink-0" />
+              {stageNotice}
+            </div>
+          )}
 
           <div className="space-y-2">
             {CONNECTION_MILESTONES.map((stage, idx) => {
               const isCompleted = !isCancelled && idx <= currentStepIdx;
               const isCurrent = !isCancelled && idx === currentStepIdx;
+              const isStageLoading = updatingStage === stage;
               return (
                 <button
                   key={stage}
                   type="button"
-                  disabled={isCancelled}
-                  onClick={() => onUpdateMilestone(activeConnection.id, stage)}
+                  disabled={isCancelled || updatingStage !== null || accountStatus !== 'active'}
+                  onClick={async () => {
+                    setUpdatingStage(stage);
+                    await new Promise((r) => setTimeout(r, 200));
+                    onUpdateMilestone(activeConnection.id, stage);
+                    setUpdatingStage(null);
+                    setStageNotice(`Stage updated to "${stage}".`);
+                    setTimeout(() => setStageNotice((curr) => (curr === `Stage updated to "${stage}".` ? null : curr)), 2600);
+                  }}
                   className={`w-full text-left px-4 py-3 rounded-[14px] border flex items-center justify-between gap-3 transition-colors ${
-                    isCancelled
+                    isCancelled || accountStatus !== 'active'
                       ? 'opacity-50 cursor-not-allowed border-[#E7EAF2] bg-[#F8F9FC]'
                       : isCurrent
                       ? 'border-[#0F1633] bg-[#F8F9FC] cursor-pointer'
@@ -533,7 +670,9 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
                           : 'bg-[#EEF0F6] text-[#6E758A]'
                       }`}
                     >
-                      {isCompleted && !isCurrent ? (
+                      {isStageLoading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : isCompleted && !isCurrent ? (
                         <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                       ) : (
                         idx + 1
@@ -550,11 +689,15 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
                     </span>
                   </div>
 
-                  {isCurrent && (
+                  {isStageLoading ? (
+                    <span className="text-[11px] font-semibold text-[#6E758A]">
+                      Updating...
+                    </span>
+                  ) : isCurrent ? (
                     <span className="text-[11px] font-semibold text-[#118C5B]">
                       Current stage
                     </span>
-                  )}
+                  ) : null}
                 </button>
               );
             })}
@@ -719,7 +862,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
         {showIssueModal && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F1633]/45 backdrop-blur-[2px] p-4"
-            onClick={() => setShowIssueModal(false)}
+            onClick={() => !isReportingIssue && setShowIssueModal(false)}
           >
             <div
               role="dialog"
@@ -733,6 +876,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
                 </h2>
                 <button
                   type="button"
+                  disabled={isReportingIssue}
                   onClick={() => setShowIssueModal(false)}
                   className="w-7 h-7 rounded-full bg-[#F3F5F8] flex items-center justify-center cursor-pointer"
                 >
@@ -742,21 +886,50 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
               <textarea
                 rows={3}
                 value={issueNote}
-                onChange={(e) => setIssueNote(e.target.value)}
+                onChange={(e) => {
+                  setIssueNote(e.target.value);
+                  if (issueError) setIssueError(null);
+                }}
+                placeholder="Describe what happened..."
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE0EE] text-[13px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
               />
+              {issueError && <InlineErrorAlert message={issueError} />}
               <button
                 type="button"
-                onClick={() => {
-                  onReportIssue(
-                    activeConnection.id,
-                    issueNote.trim() || 'Reported issue'
-                  );
+                disabled={isReportingIssue}
+                onClick={async () => {
+                  const trimmed = issueNote.trim();
+                  if (trimmed.length < 5) {
+                    setIssueError('Briefly describe the issue before submitting.');
+                    return;
+                  }
+                  setIssueError(null);
+                  setIsReportingIssue(true);
+                  await new Promise((r) => setTimeout(r, 240));
+                  onReportIssue(activeConnection.id, trimmed);
+                  setIsReportingIssue(false);
                   setShowIssueModal(false);
+                  showSuccess({
+                    kind: 'cancel-connection',
+                    title: 'Issue report logged',
+                    subtitle: `Support has noted your report for ${activeConnection.refCode}.`,
+                    summaryLabel: 'Connection',
+                    summaryTitle: activeConnection.title,
+                    summarySubtitle: trimmed,
+                    primaryLabel: 'Done',
+                    onPrimary: closeAll,
+                  });
                 }}
-                className="w-full py-2.5 rounded-full bg-[#0F1633] text-white text-[13px] font-medium cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] disabled:opacity-60 text-white text-[13px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                Submit Issue Report
+                {isReportingIssue ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Submitting report...
+                  </>
+                ) : (
+                  'Submit Issue Report'
+                )}
               </button>
             </div>
           </div>
@@ -777,22 +950,26 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
           onClick={onBackToOpportunities}
           className="text-[12.5px] font-medium text-[#118C5B] hover:underline cursor-pointer"
         >
-          Find more opportunities →
+          {viewerRole === 'consumer'
+            ? 'Review offers →'
+            : 'Find more opportunities →'}
         </button>
       </div>
 
       {connections.length === 0 ? (
-        <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
-          <div className="w-10 h-10 rounded-full bg-[#F3F5F8] text-[#0F1633] mx-auto flex items-center justify-center">
-            <Link2 className="w-4 h-4" />
-          </div>
-          <div className="text-[14px] font-semibold text-[#0F1633]">
-            No connections yet
-          </div>
-          <p className="text-[12.5px] text-[#6E758A]">
-            When a buyer or seller accepts your offer, your connection will appear here.
-          </p>
-        </div>
+        <EmptyStateCard
+          icon={<Link2 className="w-5 h-5" />}
+          title="No connections yet"
+          description={
+            viewerRole === 'consumer'
+              ? 'Accept an offer to connect directly with an agent.'
+              : 'When a buyer or seller accepts your offer, your connection appears here.'
+          }
+          primaryLabel={
+            viewerRole === 'consumer' ? 'Review offers' : 'Explore opportunities'
+          }
+          onPrimary={onBackToOpportunities}
+        />
       ) : (
         <div className="space-y-3.5">
           {connections.map((conn) => (

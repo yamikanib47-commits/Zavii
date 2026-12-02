@@ -1,10 +1,18 @@
 import React, { useRef, useState } from 'react';
-import { ArrowRight, Briefcase, Lock, ShieldCheck, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Briefcase,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import {
   AuthSession,
   ContextualAuthReason,
   ConsumerOffer,
 } from '../types/leads';
+import { InlineErrorAlert } from './feedback/StatePrimitives';
 
 interface ContextualAuthModalProps {
   reason: ContextualAuthReason;
@@ -31,6 +39,8 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
   const [phoneDigits, setPhoneDigits] = useState('97 123 4567');
   const [otp, setOtp] = useState<string[]>(['4', '8', '2', '9', '1', '3']);
   const [resendSent, setResendSent] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   const formattedPhone = `+260 ${phoneDigits.trim() || '97 123 4567'}`;
@@ -40,6 +50,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
     const next = [...otp];
     next[index] = clean;
     setOtp(next);
+    if (formError) setFormError(null);
     if (clean && index < 5) {
       otpRefs.current[index + 1]?.focus();
     }
@@ -83,8 +94,33 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
 
   const copy = headerCopy();
 
-  const handleVerifySubmit = (e: React.FormEvent) => {
+  const handlePhoneStepSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const digits = phoneDigits.replace(/\D/g, '');
+    if (digits.length < 9 || digits.length > 12) {
+      setFormError('Enter a valid 9-digit Zambian mobile number (e.g. 97 123 4567).');
+      return;
+    }
+    setFormError(null);
+    setIsProcessing(true);
+    // PHASE 2 (Zo): Trigger real SMS OTP dispatch endpoint and handle carrier/rate-limit errors.
+    await new Promise((r) => setTimeout(r, 260));
+    setIsProcessing(false);
+    setStep('otp');
+  };
+
+  const handleVerifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = otp.join('');
+    if (code.length < 6) {
+      setFormError('Enter the full 6-digit verification code.');
+      return;
+    }
+    setFormError(null);
+    setIsProcessing(true);
+    // PHASE 2 (Zo): Verify OTP with auth backend and return real account/restriction status.
+    await new Promise((r) => setTimeout(r, 280));
+    setIsProcessing(false);
     const isAgentReason = reason === 'agent-opportunities';
     onAuthenticated({
       isAuthenticated: true,
@@ -95,6 +131,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
       preferredContact: 'WhatsApp',
       businessName: isAgentReason ? 'Mwansa Auto Connect' : undefined,
       agentStatus: isAgentReason ? 'approved' : 'none',
+      accountStatus: 'active',
       profileCompleted: true,
     });
   };
@@ -160,13 +197,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
             )}
 
           {step === 'phone' ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setStep('otp');
-              }}
-              className="space-y-4"
-            >
+            <form onSubmit={handlePhoneStepSubmit} noValidate className="space-y-4">
               <div>
                 <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
                   Phone number
@@ -178,24 +209,43 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                   <input
                     type="tel"
                     value={phoneDigits}
-                    onChange={(e) => setPhoneDigits(e.target.value)}
+                    onChange={(e) => {
+                      setPhoneDigits(e.target.value);
+                      if (formError) setFormError(null);
+                    }}
                     placeholder="97 123 4567"
-                    required
                     className="flex-1 h-full px-3 bg-transparent text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none"
                   />
                 </div>
               </div>
 
+              {formError && (
+                <InlineErrorAlert
+                  message={formError}
+                  onDismiss={() => setFormError(null)}
+                />
+              )}
+
               <button
                 type="submit"
-                className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                disabled={isProcessing}
+                className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-65 text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                Send verification code
-                <ArrowRight className="w-4 h-4" />
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Sending code...
+                  </>
+                ) : (
+                  <>
+                    Send verification code
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifySubmit} className="space-y-4">
+            <form onSubmit={handleVerifySubmit} noValidate className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-[11.5px] font-medium text-[#0F1633]">
@@ -204,7 +254,11 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                   </label>
                   <button
                     type="button"
-                    onClick={() => setStep('phone')}
+                    disabled={isProcessing}
+                    onClick={() => {
+                      setFormError(null);
+                      setStep('phone');
+                    }}
                     className="text-[11.5px] font-medium text-[#0F1633] hover:underline cursor-pointer"
                   >
                     Change
@@ -239,12 +293,29 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                 </button>
               </div>
 
+              {formError && (
+                <InlineErrorAlert
+                  message={formError}
+                  onDismiss={() => setFormError(null)}
+                />
+              )}
+
               <button
                 type="submit"
-                className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                disabled={isProcessing}
+                className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-65 text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                Verify &amp; continue
-                <ArrowRight className="w-4 h-4" />
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  <>
+                    Verify &amp; continue
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
               </button>
             </form>
           )}
@@ -277,8 +348,8 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
           </div>
 
           {/* Quick Role Access for Returning Users */}
-          <div className="pt-3 border-t border-[#F0F2F7]">
-            <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#6E758A] mb-2">
+          <div className="pt-3 border-t border-[#F0F2F7] space-y-2">
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#6E758A]">
               Returning user quick sign-in
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -293,6 +364,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                     city: 'Lusaka',
                     preferredContact: 'WhatsApp',
                     agentStatus: 'none',
+                    accountStatus: 'active',
                     profileCompleted: false,
                   })
                 }
@@ -323,6 +395,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                     email: 'chanda@example.com',
                     businessName: 'Mwansa Auto Connect',
                     agentStatus: 'approved',
+                    accountStatus: 'active',
                     profileCompleted: true,
                   })
                 }
@@ -330,6 +403,51 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
               >
                 <ShieldCheck className="w-3 h-3 text-[#66F7C2]" />
                 Approved Agent
+              </button>
+            </div>
+            {/* PHASE 2 (Zo): Replace account-state preview shortcuts with server-verified user states. */}
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-[#6E758A]">
+              <span>Preview state:</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onAuthenticated({
+                    isAuthenticated: true,
+                    role: 'buyer',
+                    fullName: 'Chanda Mwansa',
+                    phone: '+260 97 123 4567',
+                    city: 'Lusaka',
+                    preferredContact: 'WhatsApp',
+                    agentStatus: 'none',
+                    accountStatus: 'unverified',
+                    profileCompleted: false,
+                  })
+                }
+                className="font-medium text-[#0F1633] hover:underline cursor-pointer"
+              >
+                Unverified
+              </button>
+              <span>·</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onAuthenticated({
+                    isAuthenticated: true,
+                    role: 'agent',
+                    fullName: 'Chanda Mwansa',
+                    phone: '+260 97 555 0148',
+                    city: 'Lusaka',
+                    preferredContact: 'WhatsApp',
+                    businessName: 'Mwansa Auto Connect',
+                    agentStatus: 'approved',
+                    accountStatus: 'suspended',
+                    restrictionReason: 'Temporary account verification check required.',
+                    profileCompleted: true,
+                  })
+                }
+                className="font-medium text-[#B91C1C] hover:underline cursor-pointer"
+              >
+                Suspended Agent
               </button>
             </div>
           </div>

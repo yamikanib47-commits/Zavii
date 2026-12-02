@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  Bookmark,
   Car,
   Check,
   CheckCircle2,
@@ -11,6 +12,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  AccountRestrictionStatus,
+  AgentApprovalStatus,
   AgentOffer,
   OpportunityRequest,
   SourcingMethod,
@@ -19,7 +22,9 @@ import {
   ActionSuccessCard,
   useActionFeedback,
 } from '../feedback/ActionFeedback';
+import { AccessRestrictionBanner } from '../feedback/StatePrimitives';
 import { RequestStatusPill } from '../requests/RequestDetailAndEdit';
+import { SubscriptionStatus } from '../wallet/walletTypes';
 
 type JourneyStage = 'details' | 'submit' | 'success';
 
@@ -38,6 +43,12 @@ const formatZmw = (digits: string): string => {
 interface OpportunityJourneyProps {
   opportunity: OpportunityRequest;
   existingOffer?: AgentOffer | null;
+  isSaved?: boolean;
+  onToggleSave?: (opportunityId: string) => void;
+  accountStatus?: AccountRestrictionStatus;
+  agentStatus?: AgentApprovalStatus;
+  membershipStatus?: SubscriptionStatus;
+  onResolveRestriction?: (target: 'verify' | 'support' | 'wallet') => void;
   onCreateOffer: (payload: {
     opportunity: OpportunityRequest;
     sourcingMethod: SourcingMethod;
@@ -53,6 +64,12 @@ interface OpportunityJourneyProps {
 export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   opportunity,
   existingOffer,
+  isSaved = false,
+  onToggleSave,
+  accountStatus = 'active',
+  agentStatus = 'approved',
+  membershipStatus = 'Active',
+  onResolveRestriction,
   onCreateOffer,
   onBackToOpportunities,
   onGoToMyOffers,
@@ -411,6 +428,11 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   /* ------------------------------------------------------------------------ */
   const requestStatus = opportunity.status || 'Active';
   const isAcceptingOffers = requestStatus === 'Active';
+  const isAccountBlocked =
+    accountStatus === 'suspended' ||
+    accountStatus === 'restricted' ||
+    accountStatus === 'unverified' ||
+    agentStatus === 'pending';
 
   return (
     <section className="max-w-2xl mx-auto space-y-4 pb-24 sm:pb-8">
@@ -435,16 +457,74 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleShare}
-          aria-label="Share opportunity"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[12px] font-medium text-[#0F1633] cursor-pointer shrink-0"
-        >
-          <Share2 className="w-3.5 h-3.5" />
-          <span>{copiedShare ? 'Copied' : 'Share'}</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onToggleSave && (
+            <button
+              type="button"
+              onClick={() => onToggleSave(opportunity.id)}
+              aria-label={isSaved ? 'Remove saved opportunity' : 'Save opportunity'}
+              aria-pressed={isSaved}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-[12px] font-medium cursor-pointer transition-colors ${
+                isSaved
+                  ? 'bg-[#E8FAF3] border-[#66F7C2] text-[#0F1633]'
+                  : 'bg-white border-[#E7EAF2] hover:bg-[#F3F5F8] text-[#0F1633]'
+              }`}
+            >
+              <Bookmark
+                className="w-3.5 h-3.5"
+                fill={isSaved ? '#118C5B' : 'none'}
+              />
+              <span>{isSaved ? 'Saved' : 'Save'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label="Share opportunity"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[12px] font-medium text-[#0F1633] cursor-pointer shrink-0"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>{copiedShare ? 'Copied' : 'Share'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Account / Membership Access State */}
+      {isAccountBlocked && (
+        <AccessRestrictionBanner
+          kind={
+            agentStatus === 'pending'
+              ? 'pending-agent'
+              : accountStatus === 'suspended'
+              ? 'suspended'
+              : accountStatus === 'restricted'
+              ? 'restricted'
+              : 'unverified'
+          }
+          actionLabel={
+            accountStatus === 'suspended' || accountStatus === 'restricted'
+              ? 'Contact Support'
+              : 'View Verification'
+          }
+          onAction={() =>
+            onResolveRestriction?.(
+              accountStatus === 'suspended' || accountStatus === 'restricted'
+                ? 'support'
+                : 'verify'
+            )
+          }
+        />
+      )}
+
+      {!isAccountBlocked &&
+        (membershipStatus === 'Expired' || membershipStatus === 'Cancelled') && (
+          <AccessRestrictionBanner
+            kind="inactive-membership"
+            description="You can preview this request, but an active membership is needed before creating a new connection."
+            actionLabel="Renew Plan"
+            onAction={() => onResolveRestriction?.('wallet')}
+          />
+        )}
 
       {/* Lifecycle / Expiry Banner */}
       {!isAcceptingOffers && (
@@ -651,10 +731,28 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         ) : !isAcceptingOffers ? (
           <button
             type="button"
-            disabled
-            className="w-full py-3.5 px-6 rounded-full bg-[#EEF0F6] text-[#6E758A] text-[13.5px] font-semibold cursor-not-allowed"
+            onClick={onBackToOpportunities}
+            className="w-full py-3.5 px-6 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
           >
-            Offers unavailable ({requestStatus})
+            Offers closed ({requestStatus}) · Return to Opportunities
+          </button>
+        ) : isAccountBlocked ? (
+          <button
+            type="button"
+            onClick={() =>
+              onResolveRestriction?.(
+                accountStatus === 'suspended' || accountStatus === 'restricted'
+                  ? 'support'
+                  : 'verify'
+              )
+            }
+            className="w-full py-3.5 px-6 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
+          >
+            {accountStatus === 'suspended'
+              ? 'Account suspended · Contact support'
+              : agentStatus === 'pending'
+              ? 'Approval pending · View verification'
+              : 'Complete verification to submit offer'}
           </button>
         ) : (
           <button

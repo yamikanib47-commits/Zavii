@@ -5,9 +5,8 @@ import {
   FileText,
   HelpCircle,
   Link2,
-  MessageCircle,
-  Phone,
   Plus,
+  RefreshCw,
   User,
   X,
 } from 'lucide-react';
@@ -24,7 +23,6 @@ import {
   RequestLifecycleStatus,
   ZaviiNotification,
 } from '../types/leads';
-import { CONNECTION_MILESTONES } from '../data/leads';
 import { useActionFeedback } from './feedback/ActionFeedback';
 import { useLegal } from '../context/LegalContext';
 import { RequestDetailView } from './requests/RequestDetailAndEdit';
@@ -37,6 +35,14 @@ import {
   NotificationCentre,
   UnavailableDestinationNotice,
 } from './notifications/NotificationCentre';
+import { ConnectionsWorkspace } from './opportunities/OfferAndConnectionViews';
+import {
+  AccessRestrictionBanner,
+  CardListSkeleton,
+  EmptyStateCard,
+  ErrorStateCard,
+  UnavailableContentCard,
+} from './feedback/StatePrimitives';
 
 interface ConsumerDashboardProps {
   session: AuthSession;
@@ -61,6 +67,7 @@ interface ConsumerDashboardProps {
   onDeleteRequest: (reqId: string) => void;
   onUpdateMilestone: (connId: string, milestone: ConnectionMilestone) => void;
   onCompleteTransaction: (connId: string) => void;
+  onReportConnectionIssue?: (connId: string, reason: string) => void;
   onCancelConnection: (connId: string) => void;
   onUpdateSession: (patch: Partial<AuthSession>) => void;
   onStartFindCar: () => void;
@@ -119,6 +126,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   onDeleteRequest,
   onUpdateMilestone,
   onCompleteTransaction,
+  onReportConnectionIssue,
   onCancelConnection,
   onUpdateSession,
   onStartFindCar,
@@ -139,6 +147,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
     string | null
   >(null);
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(
+    null
+  );
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showNotificationCentre, setShowNotificationCentre] = useState(false);
   const [unavailableNotice, setUnavailableNotice] =
@@ -147,9 +158,18 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
     section: ProfileSectionId;
     nonce: number;
   } | null>(null);
+  const [isRefreshingFeed, setIsRefreshingFeed] = useState(false);
+  const [feedError, setFeedError] = useState<string | null>(null);
 
   const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
-  const { openOfferAgreement, openDocument } = useLegal();
+  const { openOfferAgreement } = useLegal();
+
+  // PHASE 2 (Zo): Replace timed refresh with real API fetch + error handling.
+  const handleRefreshWorkspace = () => {
+    setFeedError(null);
+    setIsRefreshingFeed(true);
+    setTimeout(() => setIsRefreshingFeed(false), 450);
+  };
 
   const activeNotifications = useMemo(
     () => notifications.filter((n) => !n.dismissed),
@@ -185,6 +205,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
     setUnavailableNotice(null);
     if (tab !== 'requests') setSelectedRequestId(null);
     if (tab !== 'offers') setSelectedOfferId(null);
+    if (tab !== 'connections') setSelectedConnectionId(null);
     if (tab !== 'profile') setRequestedProfileSection(null);
   };
 
@@ -279,13 +300,19 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             onFallback: () => {
               setShowNotificationCentre(false);
               setActiveTab('connections');
+              setSelectedConnectionId(null);
             },
           });
           return;
         }
+        setShowNotificationCentre(false);
+        setActiveTab('connections');
+        setSelectedConnectionId(conn.id);
+        return;
       }
       setShowNotificationCentre(false);
       setActiveTab('connections');
+      setSelectedConnectionId(null);
       return;
     }
 
@@ -397,6 +424,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
           onPrimary: () => {
             closeAll();
             setSelectedOfferId(null);
+            setSelectedConnectionId(null);
             setActiveTab('connections');
           },
           secondaryLabel: 'Stay on Offers',
@@ -587,7 +615,47 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
           />
         ) : (
           <>
+        {session.accountStatus && session.accountStatus !== 'active' && (
+          <div className="max-w-3xl mb-4">
+            <AccessRestrictionBanner
+              kind={
+                session.accountStatus === 'suspended'
+                  ? 'suspended'
+                  : session.accountStatus === 'restricted'
+                  ? 'restricted'
+                  : 'unverified'
+              }
+              description={session.restrictionReason}
+              actionLabel={
+                session.accountStatus === 'unverified'
+                  ? 'Verify account'
+                  : 'Contact support'
+              }
+              onAction={() => {
+                if (session.accountStatus === 'unverified') {
+                  setActiveTab('profile');
+                  setRequestedProfileSection({
+                    section: 'verification',
+                    nonce: Date.now(),
+                  });
+                } else {
+                  onOpenHelp();
+                }
+              }}
+            />
+          </div>
+        )}
+
         {/* MY REQUESTS */}
+        {activeTab === 'requests' && selectedRequestId && !activeRequestDetail && (
+          <UnavailableContentCard
+            title="Request unavailable"
+            description="This request was deleted or is no longer available."
+            backLabel="Back to My Requests"
+            onBack={() => setSelectedRequestId(null)}
+          />
+        )}
+
         {activeTab === 'requests' && activeRequestDetail && (
           <RequestDetailView
             request={activeRequestDetail}
@@ -628,6 +696,15 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={handleRefreshWorkspace}
+                  aria-label="Refresh requests"
+                  title="Refresh requests"
+                  className="w-9 h-9 rounded-full bg-white border border-[#DCE0EE] hover:bg-[#F8F9FC] text-[#0F1633] flex items-center justify-center cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingFeed ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
                   onClick={onStartFindCar}
                   className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium hover:bg-[#1B254F] cursor-pointer"
                 >
@@ -664,16 +741,40 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               })}
             </div>
 
-            {filteredRequests.length === 0 ? (
-              <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
-                <p className="text-[14px] font-semibold text-[#0F1633]">
-                  No {requestFilter === 'All' ? '' : requestFilter.toLowerCase() + ' '}
-                  requests
-                </p>
-                <p className="text-[12.5px] text-[#6E758A]">
-                  Create a buyer request or submit a vehicle to sell.
-                </p>
-              </div>
+            {isRefreshingFeed ? (
+              <CardListSkeleton count={3} />
+            ) : feedError ? (
+              <ErrorStateCard
+                title="Couldn't load your requests"
+                description={feedError}
+                onRetry={handleRefreshWorkspace}
+              />
+            ) : filteredRequests.length === 0 ? (
+              <EmptyStateCard
+                icon={<Car className="w-5 h-5" />}
+                title={
+                  requests.length === 0
+                    ? 'No requests yet'
+                    : `No ${requestFilter.toLowerCase()} requests`
+                }
+                description={
+                  requests.length === 0
+                    ? 'Submit a buyer request or list a car to receive offers from verified agents.'
+                    : 'No requests match this status filter.'
+                }
+                primaryLabel={
+                  requests.length === 0 ? 'Find a Car' : 'Show all requests'
+                }
+                onPrimary={
+                  requests.length === 0
+                    ? onStartFindCar
+                    : () => setRequestFilter('All')
+                }
+                secondaryLabel={
+                  requests.length === 0 ? 'Sell My Car' : undefined
+                }
+                onSecondary={requests.length === 0 ? onStartSellCar : undefined}
+              />
             ) : (
               <div className="space-y-3.5">
                 {filteredRequests.map((req) => {
@@ -787,6 +888,15 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         )}
 
         {/* PERSONALISED OFFERS & OFFER DETAILS */}
+        {activeTab === 'offers' && selectedOfferId && !activeOfferDetail && (
+          <UnavailableContentCard
+            title="Offer unavailable"
+            description="This offer was removed or is no longer active."
+            backLabel="Back to Offers"
+            onBack={() => setSelectedOfferId(null)}
+          />
+        )}
+
         {activeTab === 'offers' && activeOfferDetail && (
           <OfferDetailsAndNegotiation
             offer={
@@ -822,6 +932,19 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             }
             viewerRole="requester"
             hasConnection={connections.length > 0}
+            accountStatus={session.accountStatus || 'active'}
+            onResolveRestriction={() => {
+              setSelectedOfferId(null);
+              if (session.accountStatus === 'unverified') {
+                setActiveTab('profile');
+                setRequestedProfileSection({
+                  section: 'verification',
+                  nonce: Date.now(),
+                });
+              } else {
+                onOpenHelp();
+              }
+            }}
             onBack={() => setSelectedOfferId(null)}
             onAcceptOffer={() => triggerOfferAgreement(activeOfferDetail)}
             onDeclineOffer={() => onDeclineOffer(activeOfferDetail.id)}
@@ -830,8 +953,14 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               onCounterOffer(activeOfferDetail.id, payload)
             }
             onViewConnection={() => {
+              const matched = connections.find(
+                (c) =>
+                  c.title === activeOfferDetail.title ||
+                  c.partyName === activeOfferDetail.agentName
+              );
               setSelectedOfferId(null);
               setActiveTab('connections');
+              setSelectedConnectionId(matched?.id || null);
             }}
           />
         )}
@@ -926,29 +1055,39 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               </div>
             )}
 
-            {filteredOffers.length === 0 ? (
-              <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center space-y-2">
-                <div className="text-[15px] font-semibold text-[#0F1633]">
-                  No available offers
-                </div>
-                <p className="text-[12.5px] text-[#6E758A] max-w-sm mx-auto">
-                  {offerRequestFilterId
-                    ? 'There are no offers yet for this request. Verified agents will appear here once they respond.'
-                    : 'No offers match the selected status filter.'}
-                </p>
-                {(offerRequestFilterId || offerFilter !== 'All') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOfferRequestFilterId(null);
-                      setOfferFilter('All');
-                    }}
-                    className="mt-2 px-5 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium cursor-pointer"
-                  >
-                    Show all offers
-                  </button>
-                )}
-              </div>
+            {isRefreshingFeed ? (
+              <CardListSkeleton count={3} />
+            ) : feedError ? (
+              <ErrorStateCard
+                title="Couldn't load offers"
+                description={feedError}
+                onRetry={handleRefreshWorkspace}
+              />
+            ) : filteredOffers.length === 0 ? (
+              <EmptyStateCard
+                icon={<FileText className="w-5 h-5" />}
+                title={
+                  offers.length === 0 ? 'No offers yet' : 'No matching offers'
+                }
+                description={
+                  offers.length === 0
+                    ? 'Offers from verified agents will appear here once your request is live.'
+                    : offerRequestFilterId
+                    ? 'No offers yet for this request. Verified agents will appear here once they respond.'
+                    : 'No offers match the selected status filter.'
+                }
+                primaryLabel={
+                  offers.length === 0 ? 'Find a Car' : 'Show all offers'
+                }
+                onPrimary={
+                  offers.length === 0
+                    ? onStartFindCar
+                    : () => {
+                        setOfferRequestFilterId(null);
+                        setOfferFilter('All');
+                      }
+                }
+              />
             ) : (
               <div className="space-y-3.5">
                 {filteredOffers.map((offer) => {
@@ -1029,198 +1168,31 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
 
         {/* CONNECTIONS */}
         {activeTab === 'connections' && (
-          <section className="max-w-3xl space-y-4">
-            <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
-              Connections
-            </h1>
-
-            {connections.length === 0 ? (
-              <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-8 text-center">
-                <p className="text-[14px] font-medium text-[#0F1633]">
-                  No active connections yet.
-                </p>
-                <p className="text-[12.5px] text-[#6E758A] mt-1">
-                  Accept an offer to confirm agreement terms and connect directly with an agent.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('offers')}
-                  className="mt-4 px-5 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium cursor-pointer"
-                >
-                  Review offers
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3.5">
-                {connections.map((conn) => (
-                  <div
-                    key={conn.id}
-                    className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 space-y-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-[11.5px] font-semibold text-[#6E758A] tabular-nums">
-                          {conn.refCode} · {conn.createdAt}
-                        </div>
-                        <h3 className="text-[16px] font-semibold text-[#0F1633] mt-0.5">
-                          {conn.title}
-                        </h3>
-                        <div className="text-[12.5px] text-[#6E758A] mt-0.5">
-                          {conn.partyName} · {conn.location} · Agreed fee{' '}
-                          {conn.agreedFee}
-                        </div>
-                      </div>
-                      <span className="px-3 py-1 rounded-full bg-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold whitespace-nowrap">
-                        {conn.milestone}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F0F2F7]">
-                      <div className="flex items-center gap-2">
-                        <a
-                          href={`https://wa.me/${conn.phone.replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#1B254F]"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          WhatsApp
-                        </a>
-                        <a
-                          href={`tel:${conn.phone.replace(/\s+/g, '')}`}
-                          className="px-4 py-2 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[12px] font-medium inline-flex items-center gap-1.5 hover:bg-[#E1E5F0]"
-                        >
-                          <Phone className="w-3.5 h-3.5" />
-                          {conn.phone}
-                        </a>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          aria-label="Update progress milestone"
-                          disabled={Boolean(conn.cancelled)}
-                          value={conn.milestone}
-                          onChange={(e) =>
-                            onUpdateMilestone(
-                              conn.id,
-                              e.target.value as ConnectionMilestone
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-full border border-[#DCE0EE] bg-white text-[12px] font-medium text-[#0F1633] focus:outline-none disabled:opacity-50"
-                        >
-                          {CONNECTION_MILESTONES.map((m) => (
-                            <option key={m} value={m}>
-                              {m}
-                            </option>
-                          ))}
-                        </select>
-                        {!conn.cancelled && conn.milestone !== 'Completed' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                requestConfirmation({
-                                  kind: 'complete-transaction',
-                                  title: 'Mark transaction complete?',
-                                  description: `Confirm that your vehicle transaction with ${conn.partyName} has concluded.`,
-                                  details: [
-                                    { label: 'Connection', value: conn.refCode },
-                                    { label: 'Vehicle', value: conn.title },
-                                    {
-                                      label: 'Commission',
-                                      value: conn.agreedFee,
-                                      highlight: true,
-                                    },
-                                  ],
-                                  primaryLabel: 'Confirm Completed',
-                                  secondaryLabel: 'Go Back',
-                                  onConfirm: async () => {
-                                    await new Promise((r) => setTimeout(r, 280));
-                                    onCompleteTransaction(conn.id);
-                                    return {
-                                      status: 'success',
-                                      success: {
-                                        kind: 'complete-transaction',
-                                        title: 'Transaction marked complete!',
-                                        subtitle: `Your connection with ${conn.partyName} is now marked Completed.`,
-                                        summaryLabel: 'Completed connection',
-                                        summaryTitle: conn.title,
-                                        summarySubtitle: `${conn.refCode} · ${conn.partyName}`,
-                                        primaryLabel: 'Done',
-                                        onPrimary: closeAll,
-                                      },
-                                    };
-                                  },
-                                })
-                              }
-                              className="px-3.5 py-1.5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
-                            >
-                              Complete
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                requestConfirmation({
-                                  kind: 'cancel-connection',
-                                  tone: 'danger',
-                                  title: 'Cancel this connection?',
-                                  description: `Cancelling closes coordination with ${conn.partyName} for ${conn.refCode}.`,
-                                  details: [
-                                    { label: 'Connection', value: conn.refCode },
-                                    { label: 'Agent', value: conn.partyName },
-                                  ],
-                                  primaryLabel: 'Cancel Connection',
-                                  secondaryLabel: 'Keep Active',
-                                  onConfirm: async () => {
-                                    await new Promise((r) => setTimeout(r, 280));
-                                    onCancelConnection(conn.id);
-                                    return {
-                                      status: 'success',
-                                      success: {
-                                        kind: 'cancel-connection',
-                                        title: 'Connection cancelled',
-                                        subtitle: `Coordination for ${conn.refCode} has been closed.`,
-                                        summaryLabel: 'Closed connection',
-                                        summaryTitle: conn.title,
-                                        summarySubtitle: `${conn.refCode} · ${conn.partyName}`,
-                                        primaryLabel: 'Done',
-                                        onPrimary: closeAll,
-                                      },
-                                    };
-                                  },
-                                })
-                              }
-                              className="text-[12px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        )}
-                        <span className="text-[11px] text-[#6E758A]">
-                          {conn.cancelled
-                            ? 'Cancelled'
-                            : conn.confirmationState}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F0F2F7] text-[11.5px] text-[#6E758A]">
-                      <span>
-                        Any subsequent changes must be mutually agreed upon by both parties.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openDocument('commission')}
-                        className="font-semibold text-[#118C5B] hover:underline cursor-pointer"
-                      >
-                        Commission Policy
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <ConnectionsWorkspace
+            connections={connections}
+            selectedConnectionId={selectedConnectionId}
+            viewerRole="consumer"
+            accountStatus={session.accountStatus || 'active'}
+            onResolveRestriction={() => {
+              if (session.accountStatus === 'unverified') {
+                setActiveTab('profile');
+                setRequestedProfileSection({
+                  section: 'verification',
+                  nonce: Date.now(),
+                });
+              } else {
+                onOpenHelp();
+              }
+            }}
+            onSelectConnection={setSelectedConnectionId}
+            onUpdateMilestone={onUpdateMilestone}
+            onMarkVehicleCompleted={onCompleteTransaction}
+            onReportIssue={(connId, reason) =>
+              onReportConnectionIssue?.(connId, reason)
+            }
+            onCancelConnection={onCancelConnection}
+            onBackToOpportunities={() => handleTabSelect('offers')}
+          />
         )}
 
         {/* PROFILE & ACCOUNT MANAGEMENT */}

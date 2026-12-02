@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Coins,
   Gem,
-  Loader2,
   Moon,
   MoreHorizontal,
   Plus,
@@ -31,6 +30,7 @@ import {
   SubscriptionPlan,
   SubscriptionPlanId,
   SubscriptionState,
+  SubscriptionStatus,
   TxStatus,
   WalletTx,
 } from './walletTypes';
@@ -47,6 +47,11 @@ import {
   TxStatusBadge,
 } from './TransactionAndLedgerViews';
 import { useActionFeedback } from '../feedback/ActionFeedback';
+import {
+  ErrorStateCard,
+  UnavailableContentCard,
+  WalletSkeleton,
+} from '../feedback/StatePrimitives';
 
 export type WalletView =
   | 'overview'
@@ -68,6 +73,7 @@ interface WalletWorkspaceProps {
     nonce: number;
   } | null;
   onUpdateCredits: (nextCredits: number) => void;
+  onSubscriptionStatusChange?: (status: SubscriptionStatus) => void;
   onNavigateToConnections: () => void;
   onNavigateToProfile: () => void;
   onOpenNotifications?: () => void;
@@ -81,6 +87,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   unreadNotificationsCount = 0,
   requestedWalletView = null,
   onUpdateCredits,
+  onSubscriptionStatusChange,
   onNavigateToConnections,
   onNavigateToProfile,
   onOpenNotifications,
@@ -89,6 +96,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   const [subView, setSubView] = useState<WalletView>('overview');
   const [darkMode, setDarkMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmationToast, setConfirmationToast] = useState<string | null>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
@@ -112,15 +120,15 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   const { requestConfirmation, closeAll } = useActionFeedback();
 
   useEffect(() => {
+    onSubscriptionStatusChange?.(subscription.status);
+  }, [subscription.status, onSubscriptionStatusChange]);
+
+  useEffect(() => {
     if (!requestedWalletView) return;
     if (requestedWalletView.subView === 'tx-detail' && requestedWalletView.txId) {
       const found = transactions.find((t) => t.id === requestedWalletView.txId);
-      if (found) {
-        setSelectedTx(found);
-        setSubView('tx-detail');
-      } else {
-        setSubView('history');
-      }
+      setSelectedTx(found || null);
+      setSubView('tx-detail');
       return;
     }
     setSubView(requestedWalletView.subView);
@@ -148,9 +156,19 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   };
 
   const triggerLoadingPreview = () => {
+    setLoadError(null);
     setIsLoading(true);
     setShowMoreMenu(false);
-    setTimeout(() => setIsLoading(false), 900);
+    setTimeout(() => setIsLoading(false), 750);
+  };
+
+  // PHASE 2 (Zo): Replace simulated error preview with real wallet API error boundary.
+  const triggerErrorPreview = () => {
+    setIsLoading(false);
+    setLoadError(
+      'Unable to refresh your wallet balance right now. Check your connection and try again.'
+    );
+    setShowMoreMenu(false);
   };
 
   const handleUpdatePlanSamples = (
@@ -371,7 +389,19 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
     );
   }
 
-  if (subView === 'tx-detail' && selectedTx) {
+  if (subView === 'tx-detail') {
+    if (!selectedTx) {
+      return (
+        <UnavailableContentCard
+          title="Receipt unavailable"
+          description="This transaction receipt could not be found or was removed."
+          backLabel="Return to Wallet"
+          onBack={() => setSubView('overview')}
+          secondaryLabel="Transaction History"
+          onSecondary={() => setSubView('history')}
+        />
+      );
+    }
     return (
       <TransactionDetailView
         tx={selectedTx}
@@ -576,18 +606,19 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Loading State */}
+      {/* Loading & Error States */}
       {isLoading ? (
-        <div
-          className={`rounded-[24px] p-10 flex flex-col items-center justify-center gap-3 border ${
-            darkMode
-              ? 'bg-[#151A2C] border-[#222942] text-white/75'
-              : 'bg-white border-[#E7EAF2] text-[#6E758A]'
-          }`}
-        >
-          <Loader2 className="w-6 h-6 animate-spin text-[#118C5B]" />
-          <span className="text-[13px] font-medium">Refreshing Zavii Wallet…</span>
-        </div>
+        <WalletSkeleton darkMode={darkMode} />
+      ) : loadError ? (
+        <ErrorStateCard
+          darkMode={darkMode}
+          title="Unable to load wallet"
+          description={loadError}
+          retryLabel="Retry"
+          onRetry={triggerLoadingPreview}
+          secondaryLabel="Contact support"
+          onSecondary={onOpenHelp}
+        />
       ) : (
         <>
           {/* 2. MEMBERSHIP / ACCESS CARD (Inspired by layered notched card in image_4feb2861.png) */}
@@ -822,6 +853,10 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                     run: triggerLoadingPreview,
                   },
                   {
+                    label: 'Load failure (Retry)',
+                    run: triggerErrorPreview,
+                  },
+                  {
                     label: '0 credits (Insufficient)',
                     run: () => onUpdateCredits(0),
                   },
@@ -836,6 +871,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                   {
                     label: 'Reset sample data',
                     run: () => {
+                      setLoadError(null);
                       onUpdateCredits(8);
                       setSubscription((s) => ({ ...s, status: 'Active' }));
                       setTransactions(INITIAL_WALLET_TRANSACTIONS);

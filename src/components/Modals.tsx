@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, MapPin, Car, ShieldCheck, Clock, Gem } from 'lucide-react';
+import {
+  X,
+  CheckCircle2,
+  MapPin,
+  Car,
+  ShieldCheck,
+  Clock,
+  Gem,
+  Loader2,
+} from 'lucide-react';
 import {
   OpportunityRequest,
   RequestDirection,
@@ -8,6 +17,7 @@ import {
 } from '../types/leads';
 import { ZAMBIAN_CITIES } from '../data/leads';
 import { useActionFeedback } from './feedback/ActionFeedback';
+import { InlineErrorAlert } from './feedback/StatePrimitives';
 
 interface ModalShellProps {
   title: string;
@@ -181,11 +191,17 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
       : ''
   );
   const [proposedFee, setProposedFee] = useState(opportunity.feeDisplay);
+  const [proposalError, setProposalError] = useState<string | null>(null);
   const { requestConfirmation, closeAll } = useActionFeedback();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const note = proposalText.trim() || `${opportunity.title} — verified sourcing match`;
+    if (proposalText.trim().length < 4) {
+      setProposalError('Add a short description of your vehicle or selling plan.');
+      return;
+    }
+    setProposalError(null);
+    const note = proposalText.trim();
     const fee = proposedFee.trim() || opportunity.feeDisplay;
     requestConfirmation({
       kind: 'submit-offer',
@@ -295,7 +311,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="border-t border-[#EEF0F6] pt-4 space-y-3">
+          <form onSubmit={handleSubmit} noValidate className="border-t border-[#EEF0F6] pt-4 space-y-3">
             <div>
               <label className="block text-[12px] font-medium text-[#0F1633] mb-1">
                 {isSeller ? 'Selling proposal' : 'Proposed vehicle or sourcing note'}
@@ -308,8 +324,10 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
                     : 'e.g. 2015 Mark X Pearl White, 78k km'
                 }
                 value={proposalText}
-                onChange={(e) => setProposalText(e.target.value)}
-                required
+                onChange={(e) => {
+                  setProposalText(e.target.value);
+                  if (proposalError) setProposalError(null);
+                }}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE0EE] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
               />
             </div>
@@ -325,6 +343,13 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE0EE] text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
               />
             </div>
+
+            {proposalError && (
+              <InlineErrorAlert
+                message={proposalError}
+                onDismiss={() => setProposalError(null)}
+              />
+            )}
 
             <div className="pt-1 flex items-center justify-between gap-3">
               <button
@@ -441,17 +466,29 @@ interface SignInModalProps {
 
 export const SignInModal: React.FC<SignInModalProps> = ({ onSignedIn, onClose }) => {
   const [contact, setContact] = useState('+260 97 ');
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!contact.trim()) return;
-    onSignedIn(contact.trim());
+    const trimmed = contact.trim();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+    const digits = trimmed.replace(/\D/g, '');
+    if (!isEmail && (digits.length < 9 || digits.length > 15)) {
+      setError('Enter a valid +260 phone number or email address.');
+      return;
+    }
+    setError(null);
+    setIsSubmitting(true);
+    await new Promise((r) => setTimeout(r, 260));
+    setIsSubmitting(false);
+    onSignedIn(trimmed);
     onClose();
   };
 
   return (
     <ModalShell title="Sign in to ZAVII" onClose={onClose}>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <p className="text-[13px] text-[#6E758A]">
           Enter your +260 phone number or agent email to manage offers and connections.
         </p>
@@ -463,16 +500,29 @@ export const SignInModal: React.FC<SignInModalProps> = ({ onSignedIn, onClose })
             type="text"
             placeholder="+260 97 123 4567"
             value={contact}
-            onChange={(e) => setContact(e.target.value)}
-            required
+            onChange={(e) => {
+              setContact(e.target.value);
+              if (error) setError(null);
+            }}
             className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE0EE] text-[14px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
           />
         </div>
+        {error && (
+          <InlineErrorAlert message={error} onDismiss={() => setError(null)} />
+        )}
         <button
           type="submit"
-          className="w-full py-3 rounded-full bg-[#0F1633] text-white text-[13.5px] font-medium hover:bg-[#1B254F] transition-colors cursor-pointer"
+          disabled={isSubmitting}
+          className="w-full py-3 rounded-full bg-[#0F1633] text-white text-[13.5px] font-medium hover:bg-[#1B254F] disabled:opacity-65 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
         >
-          Continue
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Signing in...
+            </>
+          ) : (
+            'Continue'
+          )}
         </button>
       </form>
     </ModalShell>
