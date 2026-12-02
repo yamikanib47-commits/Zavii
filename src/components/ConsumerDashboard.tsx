@@ -20,7 +20,9 @@ import {
   ConnectionMilestone,
   ConsumerOffer,
   ConsumerRequest,
+  ProfileSectionId,
   RequestLifecycleStatus,
+  ZaviiNotification,
 } from '../types/leads';
 import { CONNECTION_MILESTONES } from '../data/leads';
 import { useActionFeedback } from './feedback/ActionFeedback';
@@ -31,12 +33,22 @@ import {
   OfferDetailModel,
   OfferDetailsAndNegotiation,
 } from './offers/OfferDetailsAndNegotiation';
+import {
+  NotificationCentre,
+  UnavailableDestinationNotice,
+} from './notifications/NotificationCentre';
 
 interface ConsumerDashboardProps {
   session: AuthSession;
   requests: ConsumerRequest[];
   offers: ConsumerOffer[];
   connections: AgentConnection[];
+  notifications: ZaviiNotification[];
+  onMarkNotificationRead: (id: string) => void;
+  onMarkAllNotificationsRead: () => void;
+  onDismissNotification: (id: string) => void;
+  onUndoDismissNotification: (id: string) => void;
+  onRestoreDismissedNotifications: () => void;
   onAcceptOffer: (offer: ConsumerOffer) => void;
   onDeclineOffer: (offerId: string) => void;
   onWithdrawOffer: (offerId: string) => void;
@@ -89,6 +101,12 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   requests,
   offers,
   connections,
+  notifications,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onDismissNotification,
+  onUndoDismissNotification,
+  onRestoreDismissedNotifications,
   onAcceptOffer,
   onDeclineOffer,
   onWithdrawOffer,
@@ -122,41 +140,165 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   >(null);
   const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
-  const [seenOfferIds, setSeenOfferIds] = useState<string[]>([]);
-  const [seenConnectionIds, setSeenConnectionIds] = useState<string[]>([]);
-  const [showNotifications, setShowNotifications] = useState(false);
+  const [showNotificationCentre, setShowNotificationCentre] = useState(false);
+  const [unavailableNotice, setUnavailableNotice] =
+    useState<UnavailableDestinationNotice | null>(null);
+  const [requestedProfileSection, setRequestedProfileSection] = useState<{
+    section: ProfileSectionId;
+    nonce: number;
+  } | null>(null);
 
   const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
   const { openOfferAgreement, openDocument } = useLegal();
 
-  const unreadOffersCount = offers.filter(
-    (o) =>
-      (o.status === 'New' ||
-        o.status === 'Pending' ||
-        o.status === 'Counteroffer Received') &&
-      !seenOfferIds.includes(o.id)
-  ).length;
-  const unreadConnectionsCount = connections.filter(
-    (c) => !seenConnectionIds.includes(c.id)
-  ).length;
-  const hasAnyUnread = unreadOffersCount > 0 || unreadConnectionsCount > 0;
+  const activeNotifications = useMemo(
+    () => notifications.filter((n) => !n.dismissed),
+    [notifications]
+  );
+  const totalUnreadNotifications = useMemo(
+    () => activeNotifications.filter((n) => !n.isRead).length,
+    [activeNotifications]
+  );
+  const unreadRequestsCount = useMemo(
+    () =>
+      activeNotifications.filter((n) => !n.isRead && n.category === 'requests')
+        .length,
+    [activeNotifications]
+  );
+  const unreadOffersCount = useMemo(
+    () =>
+      activeNotifications.filter((n) => !n.isRead && n.category === 'offers')
+        .length,
+    [activeNotifications]
+  );
+  const unreadConnectionsCount = useMemo(
+    () =>
+      activeNotifications.filter(
+        (n) => !n.isRead && n.category === 'connections'
+      ).length,
+    [activeNotifications]
+  );
 
   const handleTabSelect = (tab: ConsumerTab) => {
     setActiveTab(tab);
-    setShowNotifications(false);
+    setShowNotificationCentre(false);
+    setUnavailableNotice(null);
     if (tab !== 'requests') setSelectedRequestId(null);
     if (tab !== 'offers') setSelectedOfferId(null);
-    if (tab === 'offers') {
-      setSeenOfferIds(offers.map((o) => o.id));
-    } else if (tab === 'connections') {
-      setSeenConnectionIds(connections.map((c) => c.id));
-    }
+    if (tab !== 'profile') setRequestedProfileSection(null);
   };
 
-  const handleMarkAllRead = () => {
-    setSeenOfferIds(offers.map((o) => o.id));
-    setSeenConnectionIds(connections.map((c) => c.id));
-    setShowNotifications(false);
+  const handleOpenNotifications = () => {
+    setUnavailableNotice(null);
+    setShowNotificationCentre(true);
+  };
+
+  const handleOpenNotification = (notif: ZaviiNotification) => {
+    onMarkNotificationRead(notif.id);
+    setUnavailableNotice(null);
+
+    const dest = notif.destination;
+    if (!dest) {
+      setShowNotificationCentre(false);
+      return;
+    }
+
+    if (dest.targetTab === 'requests') {
+      if (dest.targetId) {
+        const req = requests.find((r) => r.id === dest.targetId);
+        if (!req) {
+          setUnavailableNotice({
+            notificationId: notif.id,
+            title: 'Request unavailable',
+            reason:
+              dest.unavailableReason ||
+              'This request was deleted or is no longer available.',
+            fallbackLabel: 'View my requests',
+            onFallback: () => {
+              setShowNotificationCentre(false);
+              setActiveTab('requests');
+              setSelectedRequestId(null);
+            },
+          });
+          return;
+        }
+        setShowNotificationCentre(false);
+        setActiveTab('requests');
+        setSelectedRequestId(req.id);
+        return;
+      }
+      setShowNotificationCentre(false);
+      setActiveTab('requests');
+      setSelectedRequestId(null);
+      return;
+    }
+
+    if (dest.targetTab === 'offers') {
+      if (dest.targetId) {
+        const off = offers.find((o) => o.id === dest.targetId);
+        if (!off) {
+          setUnavailableNotice({
+            notificationId: notif.id,
+            title: 'Offer unavailable',
+            reason:
+              dest.unavailableReason ||
+              'This offer was removed or is no longer available.',
+            fallbackLabel: 'Browse offers',
+            onFallback: () => {
+              setShowNotificationCentre(false);
+              setActiveTab('offers');
+              setSelectedOfferId(null);
+            },
+          });
+          return;
+        }
+        setShowNotificationCentre(false);
+        setOfferFilter('All');
+        setOfferRequestFilterId(null);
+        setActiveTab('offers');
+        setSelectedOfferId(off.id);
+        return;
+      }
+      setShowNotificationCentre(false);
+      setActiveTab('offers');
+      setSelectedOfferId(null);
+      return;
+    }
+
+    if (dest.targetTab === 'connections') {
+      if (dest.targetId) {
+        const conn = connections.find((c) => c.id === dest.targetId);
+        if (!conn) {
+          setUnavailableNotice({
+            notificationId: notif.id,
+            title: 'Connection unavailable',
+            reason:
+              dest.unavailableReason ||
+              'This connection is archived or no longer active in your workspace.',
+            fallbackLabel: 'View connections',
+            onFallback: () => {
+              setShowNotificationCentre(false);
+              setActiveTab('connections');
+            },
+          });
+          return;
+        }
+      }
+      setShowNotificationCentre(false);
+      setActiveTab('connections');
+      return;
+    }
+
+    if (dest.targetTab === 'profile') {
+      setShowNotificationCentre(false);
+      setActiveTab('profile');
+      if (dest.profileSection) {
+        setRequestedProfileSection({
+          section: dest.profileSection,
+          nonce: Date.now(),
+        });
+      }
+    }
   };
 
   const toggleCompare = (offerId: string) => {
@@ -265,7 +407,11 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   };
 
   const navItems: { id: ConsumerTab; label: string; hasUnread?: boolean }[] = [
-    { id: 'requests', label: 'My Requests' },
+    {
+      id: 'requests',
+      label: 'My Requests',
+      hasUnread: unreadRequestsCount > 0,
+    },
     { id: 'offers', label: 'Offers', hasUnread: unreadOffersCount > 0 },
     {
       id: 'connections',
@@ -337,70 +483,35 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               New request
             </button>
 
-            {/* Web Bell Icon */}
-            <div className="relative hidden sm:block">
-              <button
-                type="button"
-                onClick={() => setShowNotifications((v) => !v)}
-                aria-label="Notifications"
-                className="relative w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <Bell className="w-[17px] h-[17px]" strokeWidth={1.9} />
-                {hasAnyUnread && (
-                  <span
-                    aria-label="Unread notifications"
-                    className="absolute bottom-1 left-1 w-2 h-2 rounded-full bg-[#118C5B] ring-2 ring-[#F3F5F8]"
-                  />
-                )}
-              </button>
-
-              {showNotifications && (
-                <div className="absolute right-0 mt-2 w-72 bg-white rounded-[18px] border border-[#E7EAF2] shadow-[0_12px_32px_rgba(15,22,51,0.12)] p-3.5 z-50 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12.5px] font-semibold text-[#0F1633]">
-                      Updates
-                    </span>
-                    {hasAnyUnread && (
-                      <button
-                        type="button"
-                        onClick={handleMarkAllRead}
-                        className="text-[11px] font-medium text-[#118C5B] hover:underline cursor-pointer"
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                  </div>
-                  {hasAnyUnread ? (
-                    <div className="space-y-1.5">
-                      {unreadOffersCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleTabSelect('offers')}
-                          className="w-full text-left px-3 py-2 rounded-xl bg-[#F8F9FC] hover:bg-[#EEF0F6] text-[12px] text-[#0F1633] cursor-pointer flex items-center gap-2"
-                        >
-                          <span className="w-2 h-2 rounded-full bg-[#118C5B] shrink-0" />
-                          <span>New offers or counteroffers to review</span>
-                        </button>
-                      )}
-                      {unreadConnectionsCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleTabSelect('connections')}
-                          className="w-full text-left px-3 py-2 rounded-xl bg-[#F8F9FC] hover:bg-[#EEF0F6] text-[12px] text-[#0F1633] cursor-pointer flex items-center gap-2"
-                        >
-                          <span className="w-2 h-2 rounded-full bg-[#118C5B] shrink-0" />
-                          <span>Connection details updated</span>
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-[12px] text-[#6E758A] py-1">
-                      You&apos;re all caught up.
-                    </p>
-                  )}
-                </div>
+            {/* Notification Bell (Mobile & Desktop) */}
+            <button
+              type="button"
+              onClick={() =>
+                showNotificationCentre
+                  ? setShowNotificationCentre(false)
+                  : handleOpenNotifications()
+              }
+              aria-label={`Notifications${
+                totalUnreadNotifications > 0
+                  ? ` (${totalUnreadNotifications} unread)`
+                  : ''
+              }`}
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
+                showNotificationCentre
+                  ? 'bg-[#0F1633] text-white'
+                  : 'bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633]'
+              }`}
+            >
+              <Bell className="w-[17px] h-[17px]" strokeWidth={1.9} />
+              {totalUnreadNotifications > 0 && (
+                <span
+                  aria-label="Unread notifications"
+                  className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#118C5B] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums ring-2 ring-white"
+                >
+                  {totalUnreadNotifications > 9 ? '9+' : totalUnreadNotifications}
+                </span>
               )}
-            </div>
+            </button>
 
             {/* Help Icon right next to Bell */}
             <button
@@ -440,6 +551,42 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 sm:pt-8">
+        {showNotificationCentre ? (
+          <NotificationCentre
+            notifications={notifications}
+            backLabel={`Back to ${
+              activeTab === 'requests'
+                ? 'My Requests'
+                : activeTab === 'offers'
+                ? 'Offers'
+                : activeTab === 'connections'
+                ? 'Connections'
+                : 'Profile'
+            }`}
+            showWalletFilter={false}
+            unavailableNotice={unavailableNotice}
+            onDismissUnavailableNotice={() => setUnavailableNotice(null)}
+            onBack={() => {
+              setShowNotificationCentre(false);
+              setUnavailableNotice(null);
+            }}
+            onOpenNotification={handleOpenNotification}
+            onMarkAsRead={onMarkNotificationRead}
+            onMarkAllAsRead={onMarkAllNotificationsRead}
+            onDismissNotification={onDismissNotification}
+            onUndoDismiss={onUndoDismissNotification}
+            onRestoreAllDismissed={onRestoreDismissedNotifications}
+            onOpenPreferences={() => {
+              setShowNotificationCentre(false);
+              setActiveTab('profile');
+              setRequestedProfileSection({
+                section: 'notifications',
+                nonce: Date.now(),
+              });
+            }}
+          />
+        ) : (
+          <>
         {/* MY REQUESTS */}
         {activeTab === 'requests' && activeRequestDetail && (
           <RequestDetailView
@@ -1080,10 +1227,13 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         {activeTab === 'profile' && (
           <ProfileHub
             session={session}
+            requestedSection={requestedProfileSection}
             onUpdateSession={onUpdateSession}
             onSwitchToAgent={onSwitchToAgent}
             onLogout={onLogout}
           />
+        )}
+          </>
         )}
       </main>
 

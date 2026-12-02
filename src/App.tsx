@@ -30,7 +30,7 @@ import { AgentOnboardingFlow } from './components/AgentOnboardingFlow';
 import { ConsumerDashboard } from './components/ConsumerDashboard';
 import { ContextualAuthModal } from './components/ContextualAuthModal';
 import { ProfileHub } from './components/profile/ProfileHub';
-import { WalletWorkspace } from './components/wallet/WalletWorkspace';
+import { WalletView, WalletWorkspace } from './components/wallet/WalletWorkspace';
 import { OpportunityJourney } from './components/opportunities/OpportunityJourney';
 import { OpportunitiesFilterPage } from './components/opportunities/OpportunitiesFilterPage';
 import {
@@ -47,6 +47,7 @@ import {
   INITIAL_OPPORTUNITIES,
   ZAMBIAN_CITIES,
 } from './data/leads';
+import { INITIAL_ZAVII_NOTIFICATIONS } from './data/notifications';
 import {
   AgentConnection,
   AgentOffer,
@@ -60,11 +61,13 @@ import {
   NegotiationEntry,
   OpportunityFilters,
   OpportunityRequest,
+  ProfileSectionId,
   RequestDirection,
   SellerRequestDraft,
   SortOption,
   SourcingMethod,
   WorkspaceTab,
+  ZaviiNotification,
 } from './types/leads';
 import { CounterofferPayload } from './components/offers/OfferDetailsAndNegotiation';
 import {
@@ -75,6 +78,10 @@ import {
 } from './utils/opportunityFilters';
 import { LegalProvider } from './context/LegalContext';
 import { AdminDashboard } from './components/admin/AdminDashboard';
+import {
+  NotificationCentre,
+  UnavailableDestinationNotice,
+} from './components/notifications/NotificationCentre';
 
 type AppView =
   | 'guest-home'
@@ -179,41 +186,266 @@ function ZaviiWorkspace({
     targetOffer?: ConsumerOffer | null;
   } | null>(null);
 
-  // Unread indicators & detail selections for Agent Workspace
-  const [seenAgentOfferIds, setSeenAgentOfferIds] = useState<string[]>([]);
-  const [seenAgentConnectionIds, setSeenAgentConnectionIds] = useState<string[]>([]);
-  const [showAgentNotifications, setShowAgentNotifications] = useState(false);
-  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
+  // Shared Notifications & detail selections
+  const [notifications, setNotifications] = useState<ZaviiNotification[]>(
+    INITIAL_ZAVII_NOTIFICATIONS
+  );
+  const [showAgentNotificationCentre, setShowAgentNotificationCentre] =
+    useState(false);
+  const [agentUnavailableNotice, setAgentUnavailableNotice] =
+    useState<UnavailableDestinationNotice | null>(null);
+  const [selectedAgentOfferId, setSelectedAgentOfferId] = useState<string | null>(
+    null
+  );
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(
+    null
+  );
+  const [requestedWalletView, setRequestedWalletView] = useState<{
+    subView: WalletView;
+    txId?: string;
+    nonce: number;
+  } | null>(null);
+  const [requestedAgentProfileSection, setRequestedAgentProfileSection] =
+    useState<{
+      section: ProfileSectionId;
+      nonce: number;
+    } | null>(null);
 
-  const unreadAgentOffersCount = offers.filter(
-    (o) => !seenAgentOfferIds.includes(o.id)
-  ).length;
-  const unreadAgentConnectionsCount = connections.filter(
-    (c) => !seenAgentConnectionIds.includes(c.id)
-  ).length;
-  const hasAnyAgentUnread =
-    unreadAgentOffersCount > 0 || unreadAgentConnectionsCount > 0;
+  const consumerNotifications = useMemo(
+    () =>
+      notifications.filter(
+        (n) => n.roles.includes('buyer') || n.roles.includes('seller')
+      ),
+    [notifications]
+  );
+
+  const agentNotifications = useMemo(
+    () => notifications.filter((n) => n.roles.includes('agent')),
+    [notifications]
+  );
+
+  const activeAgentNotifications = useMemo(
+    () => agentNotifications.filter((n) => !n.dismissed),
+    [agentNotifications]
+  );
+
+  const totalUnreadAgentNotifications = useMemo(
+    () => activeAgentNotifications.filter((n) => !n.isRead).length,
+    [activeAgentNotifications]
+  );
+
+  const unreadAgentOffersCount = useMemo(
+    () =>
+      activeAgentNotifications.filter(
+        (n) => !n.isRead && n.category === 'offers'
+      ).length,
+    [activeAgentNotifications]
+  );
+
+  const unreadAgentConnectionsCount = useMemo(
+    () =>
+      activeAgentNotifications.filter(
+        (n) => !n.isRead && n.category === 'connections'
+      ).length,
+    [activeAgentNotifications]
+  );
+
+  const unreadAgentWalletCount = useMemo(
+    () =>
+      activeAgentNotifications.filter(
+        (n) => !n.isRead && n.category === 'wallet'
+      ).length,
+    [activeAgentNotifications]
+  );
+
+  const hasAnyAgentUnread = totalUnreadAgentNotifications > 0;
+
+  const handleMarkNotificationRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+    );
+  };
+
+  const handleMarkAllNotificationsReadForScope = (
+    scope: 'consumer' | 'agent'
+  ) => {
+    setNotifications((prev) =>
+      prev.map((n) => {
+        const matches =
+          scope === 'agent'
+            ? n.roles.includes('agent')
+            : n.roles.includes('buyer') || n.roles.includes('seller');
+        return matches && !n.dismissed ? { ...n, isRead: true } : n;
+      })
+    );
+  };
+
+  const handleDismissNotification = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, dismissed: true, isRead: true } : n))
+    );
+  };
+
+  const handleUndoDismissNotification = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, dismissed: false } : n))
+    );
+  };
+
+  const handleRestoreDismissedNotifications = (scope: 'consumer' | 'agent') => {
+    setNotifications((prev) =>
+      prev.map((n) => {
+        const matches =
+          scope === 'agent'
+            ? n.roles.includes('agent')
+            : n.roles.includes('buyer') || n.roles.includes('seller');
+        return matches ? { ...n, dismissed: false } : n;
+      })
+    );
+  };
 
   const handleAgentTabSelect = (tab: WorkspaceTab) => {
     setActiveTab(tab);
-    setShowAgentNotifications(false);
+    setShowAgentNotificationCentre(false);
+    setAgentUnavailableNotice(null);
     if (tab !== 'opportunities') {
       setActiveOpportunity(null);
+    }
+    if (tab !== 'my-offers') {
+      setSelectedAgentOfferId(null);
     }
     if (tab !== 'connections') {
       setSelectedConnectionId(null);
     }
-    if (tab === 'my-offers') {
-      setSeenAgentOfferIds(offers.map((o) => o.id));
-    } else if (tab === 'connections') {
-      setSeenAgentConnectionIds(connections.map((c) => c.id));
+    if (tab !== 'wallet') {
+      setRequestedWalletView(null);
+    }
+    if (tab !== 'profile') {
+      setRequestedAgentProfileSection(null);
     }
   };
 
-  const handleMarkAgentAllRead = () => {
-    setSeenAgentOfferIds(offers.map((o) => o.id));
-    setSeenAgentConnectionIds(connections.map((c) => c.id));
-    setShowAgentNotifications(false);
+  const handleOpenAgentNotification = (notif: ZaviiNotification) => {
+    handleMarkNotificationRead(notif.id);
+    setAgentUnavailableNotice(null);
+
+    const dest = notif.destination;
+    if (!dest) {
+      setShowAgentNotificationCentre(false);
+      return;
+    }
+
+    if (dest.targetTab === 'opportunities') {
+      if (dest.targetId) {
+        const opp = opportunities.find((o) => o.id === dest.targetId);
+        if (!opp) {
+          setAgentUnavailableNotice({
+            notificationId: notif.id,
+            title: 'Opportunity unavailable',
+            reason:
+              dest.unavailableReason ||
+              'This opportunity was removed or is no longer available.',
+            fallbackLabel: 'Browse opportunities',
+            onFallback: () => {
+              setShowAgentNotificationCentre(false);
+              setActiveTab('opportunities');
+              setActiveOpportunity(null);
+            },
+          });
+          return;
+        }
+        setShowAgentNotificationCentre(false);
+        setActiveTab('opportunities');
+        setActiveOpportunity(opp);
+        return;
+      }
+      setShowAgentNotificationCentre(false);
+      setActiveTab('opportunities');
+      setActiveOpportunity(null);
+      return;
+    }
+
+    if (dest.targetTab === 'my-offers') {
+      if (dest.targetId) {
+        const off = offers.find((o) => o.id === dest.targetId);
+        if (!off) {
+          setAgentUnavailableNotice({
+            notificationId: notif.id,
+            title: 'Offer unavailable',
+            reason:
+              dest.unavailableReason ||
+              'This offer was removed or is no longer active.',
+            fallbackLabel: 'Go to My Offers',
+            onFallback: () => {
+              setShowAgentNotificationCentre(false);
+              setActiveTab('my-offers');
+              setSelectedAgentOfferId(null);
+            },
+          });
+          return;
+        }
+        setShowAgentNotificationCentre(false);
+        setActiveTab('my-offers');
+        setSelectedAgentOfferId(off.id);
+        return;
+      }
+      setShowAgentNotificationCentre(false);
+      setActiveTab('my-offers');
+      setSelectedAgentOfferId(null);
+      return;
+    }
+
+    if (dest.targetTab === 'connections') {
+      if (dest.targetId) {
+        const conn = connections.find((c) => c.id === dest.targetId);
+        if (!conn) {
+          setAgentUnavailableNotice({
+            notificationId: notif.id,
+            title: 'Connection unavailable',
+            reason:
+              dest.unavailableReason ||
+              'This connection was archived and is no longer in your active Connections list.',
+            fallbackLabel: 'View Connections',
+            onFallback: () => {
+              setShowAgentNotificationCentre(false);
+              setActiveTab('connections');
+              setSelectedConnectionId(null);
+            },
+          });
+          return;
+        }
+        setShowAgentNotificationCentre(false);
+        setActiveTab('connections');
+        setSelectedConnectionId(conn.id);
+        return;
+      }
+      setShowAgentNotificationCentre(false);
+      setActiveTab('connections');
+      setSelectedConnectionId(null);
+      return;
+    }
+
+    if (dest.targetTab === 'wallet') {
+      setShowAgentNotificationCentre(false);
+      setActiveTab('wallet');
+      setRequestedWalletView({
+        subView: dest.walletSubView || 'overview',
+        txId: dest.targetId,
+        nonce: Date.now(),
+      });
+      return;
+    }
+
+    if (dest.targetTab === 'profile') {
+      setShowAgentNotificationCentre(false);
+      setActiveTab('profile');
+      if (dest.profileSection) {
+        setRequestedAgentProfileSection({
+          section: dest.profileSection,
+          nonce: Date.now(),
+        });
+      }
+    }
   };
 
   const handleBuyerRequestComplete = (draft: BuyerRequestDraft) => {
@@ -1060,7 +1292,12 @@ function ZaviiWorkspace({
       mobileLabel: 'Connections',
       hasUnread: unreadAgentConnectionsCount > 0,
     },
-    { id: 'wallet', label: 'Wallet', mobileLabel: 'Wallet' },
+    {
+      id: 'wallet',
+      label: 'Wallet',
+      mobileLabel: 'Wallet',
+      hasUnread: unreadAgentWalletCount > 0,
+    },
     { id: 'profile', label: 'Profile', mobileLabel: 'Profile' },
   ];
 
@@ -1232,6 +1469,16 @@ function ZaviiWorkspace({
           requests={consumerRequests}
           offers={consumerOffers}
           connections={consumerConnections}
+          notifications={consumerNotifications}
+          onMarkNotificationRead={handleMarkNotificationRead}
+          onMarkAllNotificationsRead={() =>
+            handleMarkAllNotificationsReadForScope('consumer')
+          }
+          onDismissNotification={handleDismissNotification}
+          onUndoDismissNotification={handleUndoDismissNotification}
+          onRestoreDismissedNotifications={() =>
+            handleRestoreDismissedNotifications('consumer')
+          }
           onAcceptOffer={handleAcceptConsumerOffer}
           onDeclineOffer={handleDeclineConsumerOffer}
           onWithdrawOffer={handleWithdrawConsumerOffer}
@@ -1528,7 +1775,7 @@ function ZaviiWorkspace({
         <div className="sm:hidden h-14 px-4 flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setActiveTab('opportunities')}
+            onClick={() => handleAgentTabSelect('opportunities')}
             aria-label="Back to opportunities"
             className="w-9 h-9 rounded-full bg-[#EEF0F6] text-[#0F1633] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
           >
@@ -1537,25 +1784,57 @@ function ZaviiWorkspace({
 
           <button
             type="button"
-            onClick={() => setActiveTab('opportunities')}
+            onClick={() => handleAgentTabSelect('opportunities')}
             className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0F1633]"
           >
             <ZaviiLogo size="sm" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowFiltersPage(true)}
-            aria-label="Filter opportunities"
-            className="relative w-9 h-9 rounded-full text-[#0F1633] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
-          >
-            <Filter className="w-[18px] h-[18px]" strokeWidth={1.9} />
-            {activeFilterCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#66F7C2] text-[#0F1633] text-[9.5px] font-bold flex items-center justify-center tabular-nums">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setAgentUnavailableNotice(null);
+                setShowAgentNotificationCentre((v) => !v);
+              }}
+              aria-label={`Notifications${
+                totalUnreadAgentNotifications > 0
+                  ? ` (${totalUnreadAgentNotifications} unread)`
+                  : ''
+              }`}
+              className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                showAgentNotificationCentre
+                  ? 'bg-[#0F1633] text-white'
+                  : 'text-[#0F1633] hover:bg-[#F3F5F8]'
+              }`}
+            >
+              <Bell className="w-[18px] h-[18px]" strokeWidth={1.9} />
+              {totalUnreadAgentNotifications > 0 && (
+                <span
+                  aria-label="Unread notifications"
+                  className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#118C5B] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums ring-2 ring-white"
+                >
+                  {totalUnreadAgentNotifications > 9
+                    ? '9+'
+                    : totalUnreadAgentNotifications}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowFiltersPage(true)}
+              aria-label="Filter opportunities"
+              className="relative w-9 h-9 rounded-full text-[#0F1633] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+            >
+              <Filter className="w-[18px] h-[18px]" strokeWidth={1.9} />
+              {activeFilterCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#66F7C2] text-[#0F1633] text-[9.5px] font-bold flex items-center justify-center tabular-nums">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Tablet & Desktop Top Bar (>= 640px) */}
@@ -1610,70 +1889,36 @@ function ZaviiWorkspace({
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {session?.isAuthenticated ? (
               <>
-                {/* Web Bell Icon */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowAgentNotifications((v) => !v)}
-                    aria-label="Notifications"
-                    className="relative w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <Bell className="w-[17px] h-[17px]" strokeWidth={1.9} />
-                    {hasAnyAgentUnread && (
-                      <span
-                        aria-label="Unread notifications"
-                        className="absolute bottom-1 left-1 w-2 h-2 rounded-full bg-[#118C5B] ring-2 ring-[#F3F5F8]"
-                      />
-                    )}
-                  </button>
-
-                  {showAgentNotifications && (
-                    <div className="absolute right-0 mt-2 w-72 bg-white rounded-[18px] border border-[#E7EAF2] shadow-[0_12px_32px_rgba(15,22,51,0.12)] p-3.5 z-50 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[12.5px] font-semibold text-[#0F1633]">
-                          Updates
-                        </span>
-                        {hasAnyAgentUnread && (
-                          <button
-                            type="button"
-                            onClick={handleMarkAgentAllRead}
-                            className="text-[11px] font-medium text-[#118C5B] hover:underline cursor-pointer"
-                          >
-                            Mark all read
-                          </button>
-                        )}
-                      </div>
-                      {hasAnyAgentUnread ? (
-                        <div className="space-y-1.5">
-                          {unreadAgentOffersCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleAgentTabSelect('my-offers')}
-                              className="w-full text-left px-3 py-2 rounded-xl bg-[#F8F9FC] hover:bg-[#EEF0F6] text-[12px] text-[#0F1633] cursor-pointer flex items-center gap-2"
-                            >
-                              <span className="w-2 h-2 rounded-full bg-[#118C5B] shrink-0" />
-                              <span>Submitted offer activity</span>
-                            </button>
-                          )}
-                          {unreadAgentConnectionsCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleAgentTabSelect('connections')}
-                              className="w-full text-left px-3 py-2 rounded-xl bg-[#F8F9FC] hover:bg-[#EEF0F6] text-[12px] text-[#0F1633] cursor-pointer flex items-center gap-2"
-                            >
-                              <span className="w-2 h-2 rounded-full bg-[#118C5B] shrink-0" />
-                              <span>Active connection update</span>
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-[12px] text-[#6E758A] py-1">
-                          You&apos;re all caught up.
-                        </p>
-                      )}
-                    </div>
+                {/* Web Bell Icon -> Opens Notification Centre */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentUnavailableNotice(null);
+                    setShowAgentNotificationCentre((v) => !v);
+                  }}
+                  aria-label={`Notifications${
+                    totalUnreadAgentNotifications > 0
+                      ? ` (${totalUnreadAgentNotifications} unread)`
+                      : ''
+                  }`}
+                  className={`relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
+                    showAgentNotificationCentre
+                      ? 'bg-[#0F1633] text-white'
+                      : 'bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633]'
+                  }`}
+                >
+                  <Bell className="w-[17px] h-[17px]" strokeWidth={1.9} />
+                  {totalUnreadAgentNotifications > 0 && (
+                    <span
+                      aria-label="Unread notifications"
+                      className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#118C5B] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums ring-2 ring-white"
+                    >
+                      {totalUnreadAgentNotifications > 9
+                        ? '9+'
+                        : totalUnreadAgentNotifications}
+                    </span>
                   )}
-                </div>
+                </button>
 
                 {/* Help Icon right next to Bell */}
                 <button
@@ -1728,6 +1973,48 @@ function ZaviiWorkspace({
       {/* MAIN WORKSPACE CONTENT                                               */}
       {/* ==================================================================== */}
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-7 lg:pt-8">
+        {showAgentNotificationCentre ? (
+          <NotificationCentre
+            notifications={agentNotifications}
+            backLabel={`Back to ${
+              activeTab === 'opportunities'
+                ? 'Opportunities'
+                : activeTab === 'my-offers'
+                ? 'My Offers'
+                : activeTab === 'connections'
+                ? 'Connections'
+                : activeTab === 'wallet'
+                ? 'Wallet'
+                : 'Profile'
+            }`}
+            showWalletFilter={true}
+            unavailableNotice={agentUnavailableNotice}
+            onDismissUnavailableNotice={() => setAgentUnavailableNotice(null)}
+            onBack={() => {
+              setShowAgentNotificationCentre(false);
+              setAgentUnavailableNotice(null);
+            }}
+            onOpenNotification={handleOpenAgentNotification}
+            onMarkAsRead={handleMarkNotificationRead}
+            onMarkAllAsRead={() =>
+              handleMarkAllNotificationsReadForScope('agent')
+            }
+            onDismissNotification={handleDismissNotification}
+            onUndoDismiss={handleUndoDismissNotification}
+            onRestoreAllDismissed={() =>
+              handleRestoreDismissedNotifications('agent')
+            }
+            onOpenPreferences={() => {
+              setShowAgentNotificationCentre(false);
+              setActiveTab('profile');
+              setRequestedAgentProfileSection({
+                section: 'notifications',
+                nonce: Date.now(),
+              });
+            }}
+          />
+        ) : (
+          <>
         {activeTab === 'opportunities' && activeOpportunity && (
           <OpportunityJourney
             opportunity={activeOpportunity}
@@ -2096,6 +2383,8 @@ function ZaviiWorkspace({
           <MyOffersWorkspace
             offers={offers}
             connections={connections}
+            selectedOfferId={selectedAgentOfferId}
+            onSelectOffer={setSelectedAgentOfferId}
             onAcceptOfferToConnection={handleAcceptOfferToConnection}
             onDeclineOffer={handleDeclineAgentOffer}
             onWithdrawOffer={handleWithdrawAgentOffer}
@@ -2132,9 +2421,15 @@ function ZaviiWorkspace({
             session={session}
             credits={credits}
             hasUnreadNotifications={hasAnyAgentUnread}
+            unreadNotificationsCount={totalUnreadAgentNotifications}
+            requestedWalletView={requestedWalletView}
             onUpdateCredits={(next) => setCredits(next)}
             onNavigateToConnections={() => handleAgentTabSelect('connections')}
             onNavigateToProfile={() => handleAgentTabSelect('profile')}
+            onOpenNotifications={() => {
+              setAgentUnavailableNotice(null);
+              setShowAgentNotificationCentre(true);
+            }}
             onOpenHelp={() => setShowHelpModal(true)}
           />
         )}
@@ -2146,6 +2441,7 @@ function ZaviiWorkspace({
           <ProfileHub
             session={session}
             credits={credits}
+            requestedSection={requestedAgentProfileSection}
             onAddCredits={(amount) => setCredits((c) => c + amount)}
             onOpenProModal={() => setShowProModal(true)}
             onUpdateSession={(patch) => {
@@ -2156,6 +2452,8 @@ function ZaviiWorkspace({
             }}
             onLogout={handleLogout}
           />
+        )}
+          </>
         )}
 
         {/* Quiet Footer Note */}

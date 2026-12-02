@@ -88,6 +88,8 @@ export const ConnectionCreatedScreen: React.FC<ConnectionCreatedProps> = ({
 interface MyOffersWorkspaceProps {
   offers: AgentOffer[];
   connections: AgentConnection[];
+  selectedOfferId?: string | null;
+  onSelectOffer?: (offerId: string | null) => void;
   onAcceptOfferToConnection: (offer: AgentOffer) => AgentConnection;
   onDeclineOffer: (offerId: string) => void;
   onWithdrawOffer: (offerId: string) => void;
@@ -99,6 +101,8 @@ interface MyOffersWorkspaceProps {
 export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   offers,
   connections,
+  selectedOfferId: controlledOfferId,
+  onSelectOffer,
   onAcceptOfferToConnection,
   onDeclineOffer,
   onWithdrawOffer,
@@ -107,7 +111,18 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   onBackToOpportunities,
 }) => {
   const [filter, setFilter] = useState<'All' | OfferStatus>('All');
-  const [selectedOfferId, setSelectedOfferId] = useState<string | null>(null);
+  const [uncontrolledOfferId, setUncontrolledOfferId] = useState<string | null>(
+    null
+  );
+  const selectedOfferId =
+    controlledOfferId !== undefined ? controlledOfferId : uncontrolledOfferId;
+  const setSelectedOfferId = (id: string | null) => {
+    if (onSelectOffer) {
+      onSelectOffer(id);
+    } else {
+      setUncontrolledOfferId(id);
+    }
+  };
   const [createdConnection, setCreatedConnection] =
     useState<AgentConnection | null>(null);
   const { openOfferAgreement } = useLegal();

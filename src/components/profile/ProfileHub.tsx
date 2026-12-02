@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Briefcase,
@@ -57,6 +57,7 @@ import { useLegal } from '../../context/LegalContext';
 interface ProfileHubProps {
   session: AuthSession;
   credits?: number;
+  requestedSection?: { section: ProfileSectionId; nonce: number } | null;
   onAddCredits?: (amount: number) => void;
   onOpenProModal?: () => void;
   onUpdateSession: (patch: Partial<AuthSession>) => void;
@@ -67,6 +68,7 @@ interface ProfileHubProps {
 export const ProfileHub: React.FC<ProfileHubProps> = ({
   session,
   credits = 8,
+  requestedSection = null,
   onAddCredits,
   onOpenProModal,
   onUpdateSession,
@@ -82,8 +84,19 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   );
 
   // Desktop defaults to 'overview', Mobile starts on the grouped hub list ('hub') matching image_a35bbd4f.png
-  const [activeSection, setActiveSection] = useState<ProfileSectionId>('overview');
-  const [mobileShowDetail, setMobileShowDetail] = useState<boolean>(false);
+  const [activeSection, setActiveSection] = useState<ProfileSectionId>(
+    requestedSection?.section || 'overview'
+  );
+  const [mobileShowDetail, setMobileShowDetail] = useState<boolean>(
+    Boolean(requestedSection)
+  );
+
+  useEffect(() => {
+    if (requestedSection) {
+      setActiveSection(requestedSection.section);
+      setMobileShowDetail(true);
+    }
+  }, [requestedSection]);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');

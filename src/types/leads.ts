@@ -420,4 +420,80 @@ export interface WalletTransaction {
   status: 'Completed' | 'Active';
 }
 
+export type NotificationCategory =
+  | 'requests'
+  | 'offers'
+  | 'connections'
+  | 'wallet'
+  | 'account';
+
+export type NotificationTone = 'neutral' | 'positive' | 'warning' | 'danger';
+
+export type NotificationEventType =
+  | 'new_offer_received'
+  | 'request_expiring'
+  | 'request_expired'
+  | 'request_paused_or_closed'
+  | 'offer_received'
+  | 'counteroffer_received'
+  | 'counteroffer_accepted'
+  | 'offer_declined'
+  | 'offer_withdrawn'
+  | 'connection_created'
+  | 'connection_progress'
+  | 'viewing_coordination'
+  | 'transaction_completed'
+  | 'connection_cancelled'
+  | 'report_dispute_update'
+  | 'credits_purchased'
+  | 'payment_successful'
+  | 'payment_pending'
+  | 'payment_failed'
+  | 'membership_activated'
+  | 'membership_expiring'
+  | 'verification_update'
+  | 'security_alert'
+  | 'platform_announcement';
+
+export interface NotificationDestination {
+  workspace: 'consumer' | 'agent' | 'any';
+  targetTab:
+    | 'requests'
+    | 'offers'
+    | 'connections'
+    | 'profile'
+    | 'opportunities'
+    | 'my-offers'
+    | 'wallet';
+  targetId?: string;
+  walletSubView?:
+    | 'overview'
+    | 'plans'
+    | 'manage-plan'
+    | 'buy-credits'
+    | 'history'
+    | 'tx-detail'
+    | 'ledger';
+  profileSection?: ProfileSectionId;
+  unavailableReason?: string;
+}
+
+export interface ZaviiNotification {
+  id: string;
+  roles: UserRole[];
+  category: NotificationCategory;
+  eventType: NotificationEventType;
+  title: string;
+  description: string;
+  timeLabel: string;
+  dateGroup: 'Today' | 'Yesterday' | 'Earlier';
+  isRead: boolean;
+  dismissed?: boolean;
+  tone: NotificationTone;
+  statusLabel?: string;
+  actionLabel?: string;
+  destination?: NotificationDestination;
+}
+
+
 

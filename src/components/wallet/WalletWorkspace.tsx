@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -48,7 +48,7 @@ import {
 } from './TransactionAndLedgerViews';
 import { useActionFeedback } from '../feedback/ActionFeedback';
 
-type WalletView =
+export type WalletView =
   | 'overview'
   | 'plans'
   | 'manage-plan'
@@ -61,9 +61,16 @@ interface WalletWorkspaceProps {
   session: AuthSession;
   credits: number;
   hasUnreadNotifications?: boolean;
+  unreadNotificationsCount?: number;
+  requestedWalletView?: {
+    subView: WalletView;
+    txId?: string;
+    nonce: number;
+  } | null;
   onUpdateCredits: (nextCredits: number) => void;
   onNavigateToConnections: () => void;
   onNavigateToProfile: () => void;
+  onOpenNotifications?: () => void;
   onOpenHelp: () => void;
 }
 
@@ -71,9 +78,12 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   session,
   credits,
   hasUnreadNotifications = false,
+  unreadNotificationsCount = 0,
+  requestedWalletView = null,
   onUpdateCredits,
   onNavigateToConnections,
   onNavigateToProfile,
+  onOpenNotifications,
   onOpenHelp,
 }) => {
   const [subView, setSubView] = useState<WalletView>('overview');
@@ -100,6 +110,21 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
   const [ledger, setLedger] = useState<CreditLedgerItem[]>(INITIAL_CREDIT_LEDGER);
   const [selectedTx, setSelectedTx] = useState<WalletTx | null>(null);
   const { requestConfirmation, closeAll } = useActionFeedback();
+
+  useEffect(() => {
+    if (!requestedWalletView) return;
+    if (requestedWalletView.subView === 'tx-detail' && requestedWalletView.txId) {
+      const found = transactions.find((t) => t.id === requestedWalletView.txId);
+      if (found) {
+        setSelectedTx(found);
+        setSubView('tx-detail');
+      } else {
+        setSubView('history');
+      }
+      return;
+    }
+    setSubView(requestedWalletView.subView);
+  }, [requestedWalletView, transactions]);
 
   const currentPlan =
     plans.find((p) => p.id === subscription.planId) || plans[1];
@@ -445,8 +470,14 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
           <div className="relative">
             <button
               type="button"
-              onClick={() => setShowNotifPanel((v) => !v)}
-              aria-label="Wallet notifications"
+              onClick={() => {
+                if (onOpenNotifications) {
+                  onOpenNotifications();
+                } else {
+                  setShowNotifPanel((v) => !v);
+                }
+              }}
+              aria-label="Open notifications"
               className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                 darkMode
                   ? 'bg-[#171C2E] hover:bg-[#222942] text-white'
@@ -454,12 +485,14 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
               }`}
             >
               <Bell className="w-4 h-4" strokeWidth={1.9} />
-              {(hasUnreadNotifications || Boolean(pendingPaymentTx)) && (
+              {(hasUnreadNotifications ||
+                unreadNotificationsCount > 0 ||
+                Boolean(pendingPaymentTx)) && (
                 <span className="absolute bottom-1 left-1 w-2 h-2 rounded-full bg-[#118C5B] ring-2 ring-white" />
               )}
             </button>
 
-            {showNotifPanel && (
+            {!onOpenNotifications && showNotifPanel && (
               <div
                 className={`absolute right-0 mt-2 w-64 rounded-[18px] p-3.5 shadow-xl border z-30 text-[12px] space-y-2 ${
                   darkMode
