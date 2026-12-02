@@ -13,6 +13,11 @@ import {
   ConsumerOffer,
 } from '../types/leads';
 import { InlineErrorAlert } from './feedback/StatePrimitives';
+import {
+  formatZambianLocalDigits,
+  isValidZambianMobileDigits,
+  normalizeZambianMobileDigits,
+} from '../utils/phoneValidation';
 
 interface ContextualAuthModalProps {
   reason: ContextualAuthReason;
@@ -43,7 +48,10 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  const formattedPhone = `+260 ${phoneDigits.trim() || '97 123 4567'}`;
+  const normalizedPhoneDigits = normalizeZambianMobileDigits(phoneDigits);
+  const formattedPhone = `+260 ${
+    formatZambianLocalDigits(normalizedPhoneDigits) || '97 123 4567'
+  }`;
 
   const handleOtpChange = (index: number, val: string) => {
     const clean = val.replace(/\D/g, '').slice(-1);
@@ -96,11 +104,12 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
 
   const handlePhoneStepSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const digits = phoneDigits.replace(/\D/g, '');
-    if (digits.length < 9 || digits.length > 12) {
+    const digits = normalizeZambianMobileDigits(phoneDigits);
+    if (!isValidZambianMobileDigits(digits)) {
       setFormError('Enter a valid 9-digit Zambian mobile number (e.g. 97 123 4567).');
       return;
     }
+    setPhoneDigits(formatZambianLocalDigits(digits));
     setFormError(null);
     setIsProcessing(true);
     // PHASE 2 (Zo): Trigger real SMS OTP dispatch endpoint and handle carrier/rate-limit errors.

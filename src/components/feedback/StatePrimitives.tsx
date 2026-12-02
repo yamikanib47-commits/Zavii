@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -8,7 +8,9 @@ import {
   FileQuestion,
   Lock,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 
@@ -626,3 +628,112 @@ export const UnavailableContentCard: React.FC<UnavailableContentCardProps> = ({
     </div>
   </div>
 );
+
+/* -------------------------------------------------------------------------- */
+/* 6. Dev / Prototype-Only State Preview Control (Hidden in Production)       */
+/* -------------------------------------------------------------------------- */
+// PHASE 2 (Zo): Remove preview trigger once live API loading and error states are active.
+export const isStatePreviewEnabled = (): boolean =>
+  import.meta.env.DEV ||
+  (typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('previewStates'));
+
+interface DevStatePreviewMenuProps {
+  onPreviewLoading: () => void;
+  onPreviewError: () => void;
+  onReset: () => void;
+  size?: 'sm' | 'md';
+}
+
+export const DevStatePreviewMenu: React.FC<DevStatePreviewMenuProps> = ({
+  onPreviewLoading,
+  onPreviewError,
+  onReset,
+  size = 'sm',
+}) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  if (!isStatePreviewEnabled()) return null;
+
+  const btnHeight = size === 'md' ? 'h-9 px-3 text-[12px]' : 'h-7 px-2.5 text-[11.5px]';
+
+  return (
+    <div ref={containerRef} className="relative inline-flex">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="Preview loading and error states"
+        title="Preview states (dev only)"
+        className={`${btnHeight} rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] border border-[#DCE0EE] text-[#4C5570] hover:text-[#0F1633] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors`}
+      >
+        <SlidersHorizontal className="w-3 h-3 shrink-0" />
+        <span className="hidden sm:inline">Preview</span>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full mt-1.5 w-40 rounded-[16px] bg-white border border-[#E7EAF2] shadow-lg p-1.5 z-50"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onPreviewLoading();
+            }}
+            className="w-full px-2.5 py-1.5 rounded-[10px] text-left text-[12px] font-medium text-[#0F1633] hover:bg-[#F3F5F8] flex items-center gap-2 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-[#4C5570]" />
+            Loading
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onPreviewError();
+            }}
+            className="w-full px-2.5 py-1.5 rounded-[10px] text-left text-[12px] font-medium text-[#B91C1C] hover:bg-[#FEF2F2] flex items-center gap-2 cursor-pointer"
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Load error
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onReset();
+            }}
+            className="w-full px-2.5 py-1.5 rounded-[10px] text-left text-[12px] font-medium text-[#4C5570] hover:bg-[#F3F5F8] hover:text-[#0F1633] flex items-center gap-2 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Retry / Reset
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+

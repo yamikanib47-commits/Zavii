@@ -87,6 +87,7 @@ import {
 import {
   AccessRestrictionBanner,
   CardListSkeleton,
+  DevStatePreviewMenu,
   EmptyStateCard,
   ErrorStateCard,
 } from './components/feedback/StatePrimitives';
@@ -1059,6 +1060,19 @@ function ZaviiWorkspace({
     }, 450);
   };
 
+  // PHASE 2 (Zo): Dev/preview-only state demonstrators (hidden in production builds).
+  const handlePreviewOpportunitiesLoading = () => {
+    setOpportunitiesLoadError(null);
+    setIsLoadingOpportunities(true);
+  };
+
+  const handlePreviewOpportunitiesError = () => {
+    setIsLoadingOpportunities(false);
+    setOpportunitiesLoadError(
+      'Unable to load opportunities right now. Check your connection and try again.'
+    );
+  };
+
   const handleResolveAgentRestriction = (
     target?: 'verify' | 'support' | 'wallet'
   ) => {
@@ -1694,6 +1708,26 @@ function ZaviiWorkspace({
                 <div className="flex items-center gap-2 self-start sm:self-auto">
                   <button
                     type="button"
+                    onClick={handleRefreshOpportunities}
+                    disabled={isLoadingOpportunities}
+                    aria-label="Refresh opportunities"
+                    title="Refresh opportunities"
+                    className="w-9 h-9 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[#4C5570] inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isLoadingOpportunities ? 'animate-spin' : ''}`}
+                    />
+                  </button>
+
+                  <DevStatePreviewMenu
+                    size="md"
+                    onPreviewLoading={handlePreviewOpportunitiesLoading}
+                    onPreviewError={handlePreviewOpportunitiesError}
+                    onReset={handleRefreshOpportunities}
+                  />
+
+                  <button
+                    type="button"
                     onClick={() => setShowSavedOnly((v) => !v)}
                     className={`px-3.5 py-2.5 rounded-full text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap border transition-colors ${
                       showSavedOnly
@@ -1787,7 +1821,16 @@ function ZaviiWorkspace({
                 })}
               </div>
 
-              {displayedOpportunities.length === 0 ? (
+              {isLoadingOpportunities ? (
+                <CardListSkeleton count={4} columns={2} />
+              ) : opportunitiesLoadError ? (
+                <ErrorStateCard
+                  title="Couldn't load opportunities"
+                  description={opportunitiesLoadError}
+                  retryLabel="Retry"
+                  onRetry={handleRefreshOpportunities}
+                />
+              ) : displayedOpportunities.length === 0 ? (
                 showSavedOnly ? (
                   <EmptyStateCard
                     icon={<Bookmark className="w-5 h-5" />}
@@ -2439,6 +2482,11 @@ function ZaviiWorkspace({
                         className={`w-3.5 h-3.5 ${isLoadingOpportunities ? 'animate-spin' : ''}`}
                       />
                     </button>
+                    <DevStatePreviewMenu
+                      onPreviewLoading={handlePreviewOpportunitiesLoading}
+                      onPreviewError={handlePreviewOpportunitiesError}
+                      onReset={handleRefreshOpportunities}
+                    />
                   </div>
 
                   <div className="flex items-center gap-2.5">

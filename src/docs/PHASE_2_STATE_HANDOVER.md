@@ -19,6 +19,9 @@ All temporary client simulations are marked inline with `// PHASE 2 (Zo): ...`.
   - Kinds supported: `'unverified' | 'restricted' | 'suspended' | 'pending-agent' | 'zero-credits' | 'inactive-membership'`.
 - **Unavailable / Deleted Record Recovery:** `UnavailableContentCard`
   - Rendered whenever deep links (notifications, stale selection IDs, deleted/archived records) point to a missing request, offer, connection, or wallet receipt.
+- **Dev / Preview State Controls:** `DevStatePreviewMenu` (`isStatePreviewEnabled`)
+  - Only rendered when `import.meta.env.DEV` is true or `?previewStates` is present in the URL (never shown in normal production UI). Allows demonstrating `Loading`, `Load error`, and `Retry / Reset` in `App.tsx`, `ConsumerDashboard.tsx`, and `AdminDashboard.tsx`.
+  - **Phase 2 wiring:** Remove `DevStatePreviewMenu` once real API loading/error states are connected.
 
 ---
 
@@ -30,7 +33,7 @@ All temporary client simulations are marked inline with `// PHASE 2 (Zo): ...`.
 - `src/components/BuyerRequestFlow.tsx`, `src/components/SellerRequestFlow.tsx`, `src/components/AgentOnboardingFlow.tsx`
 
 - **Validation implemented:**
-  - Zambian 9-digit mobile validation (leading `0` stripped/checked), email format validation, 6-digit OTP verification, required business/NRC fields, and `noValidate` forms with `InlineErrorAlert`.
+  - Zambian 9-digit mobile normalization and validation (`src/utils/phoneValidation.ts` strips optional `+260`/`260` country code and trunk `0` before validating a strict 9-digit Zambian mobile prefix in `ContextualAuthModal.tsx`), email format validation, 6-digit OTP verification, required business/NRC fields, and `noValidate` forms with `InlineErrorAlert`.
 - **Phase 2 wiring (`// PHASE 2 (Zo)`):**
   - `ContextualAuthModal.tsx`: Replace simulated OTP dispatch/verification with real SMS OTP API endpoints and handle rate limits / expired OTPs.
   - Return authoritative `accountStatus` (`'active' | 'unverified' | 'restricted' | 'suspended'`) and `restrictionReason` from the auth/session endpoint.
@@ -43,8 +46,8 @@ All temporary client simulations are marked inline with `// PHASE 2 (Zo): ...`.
 
 - **Saved Opportunities:** `savedOpportunityIds` toggled via bookmark button on `LeadCard` and `OpportunityJourney`, filterable via `"Saved (N)"` on both public explorer (`browse-opportunities`) and Agent Workspace (`agent-dashboard`).
   - **Phase 2 wiring:** Persist bookmarks via `POST /api/opportunities/:id/save` and `DELETE /api/opportunities/:id/save`.
-- **Opportunity Feed Refresh & Errors:** `isLoadingOpportunities`, `opportunitiesLoadError`, `handleRefreshOpportunities`.
-  - **Phase 2 wiring:** Replace the `setTimeout` refresh simulation in `App.tsx` with the live opportunity feed endpoint.
+- **Opportunity Feed Refresh & Errors:** `isLoadingOpportunities`, `opportunitiesLoadError`, `handleRefreshOpportunities` — shared across both Public Explorer (`browse-opportunities`, using 2-column `CardListSkeleton` + `ErrorStateCard`) and Agent Workspace (`agent-dashboard`).
+  - **Phase 2 wiring:** Replace the `setTimeout` refresh simulation and `DevStatePreviewMenu` in `App.tsx` with the live opportunity feed endpoint.
 - **Inactive & Restricted Guardrails:**
   - Opportunities marked `Paused`, `Expired`, or `Closed` disable offer creation and display status-aware recovery (`"Back to opportunities"`).
   - Unverified/restricted/suspended agents or agents with inactive/expired memberships see `AccessRestrictionBanner` and actionable navigation (`Verify account`, `Renew plan`, `Contact support`).
@@ -93,5 +96,5 @@ All temporary client simulations are marked inline with `// PHASE 2 (Zo): ...`.
 ## 7. Admin Console
 **Files:** `src/components/admin/AdminDashboard.tsx`, `src/components/admin/AdminPrimitives.tsx`
 
-- **Section Refresh & Table Loading:** Header refresh button triggers `AdminTableSkeleton`; `DataTable` supports `isLoading`, `error`, and `onRetry` props.
-- **Phase 2 wiring:** Connect `handleRefreshSection` and table queries to paginated admin endpoints and remove simulated `setTimeout` delays.
+- **Section Refresh & Table Loading:** Header refresh button triggers `AdminTableSkeleton`; `DevStatePreviewMenu` triggers simulated loading/error states in dev/preview; `DataTable` supports `isLoading`, `error`, and `onRetry` props.
+- **Phase 2 wiring:** Connect `handleRefreshSection` and table queries to paginated admin endpoints and remove simulated `setTimeout` delays and `DevStatePreviewMenu`.

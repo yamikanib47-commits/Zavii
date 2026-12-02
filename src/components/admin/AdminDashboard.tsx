@@ -55,7 +55,11 @@ import {
   AdminToast,
   AdminToastMessage,
 } from './AdminPrimitives';
-import { AdminTableSkeleton, ErrorStateCard } from '../feedback/StatePrimitives';
+import {
+  AdminTableSkeleton,
+  DevStatePreviewMenu,
+  ErrorStateCard,
+} from '../feedback/StatePrimitives';
 import { AdminOverviewView } from './AdminOverviewView';
 import {
   ConnectionsManagementView,
@@ -152,6 +156,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     window.setTimeout(() => {
       setIsRefreshing(false);
     }, 450);
+  };
+
+  // PHASE 2 (Zo): Dev/preview-only state demonstrators (hidden in production builds).
+  const handlePreviewAdminLoading = () => {
+    setAdminLoadError(null);
+    setIsRefreshing(true);
+  };
+
+  const handlePreviewAdminError = () => {
+    setIsRefreshing(false);
+    setAdminLoadError('Unable to load admin records right now. Check your connection and try again.');
   };
 
   const pushToast = (message: string, tone: 'success' | 'error' = 'success') => {
@@ -629,6 +644,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             </button>
+
+            <DevStatePreviewMenu
+              size="md"
+              onPreviewLoading={handlePreviewAdminLoading}
+              onPreviewError={handlePreviewAdminError}
+              onReset={handleRefreshSection}
+            />
 
             <button
               type="button"

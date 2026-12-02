@@ -39,6 +39,7 @@ import { ConnectionsWorkspace } from './opportunities/OfferAndConnectionViews';
 import {
   AccessRestrictionBanner,
   CardListSkeleton,
+  DevStatePreviewMenu,
   EmptyStateCard,
   ErrorStateCard,
   UnavailableContentCard,
@@ -169,6 +170,17 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
     setFeedError(null);
     setIsRefreshingFeed(true);
     setTimeout(() => setIsRefreshingFeed(false), 450);
+  };
+
+  // PHASE 2 (Zo): Dev/preview-only state demonstrators (hidden in production builds).
+  const handlePreviewFeedLoading = () => {
+    setFeedError(null);
+    setIsRefreshingFeed(true);
+  };
+
+  const handlePreviewFeedError = () => {
+    setIsRefreshingFeed(false);
+    setFeedError('Unable to load your updates. Check your connection and try again.');
   };
 
   const activeNotifications = useMemo(
@@ -697,12 +709,19 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 <button
                   type="button"
                   onClick={handleRefreshWorkspace}
+                  disabled={isRefreshingFeed}
                   aria-label="Refresh requests"
                   title="Refresh requests"
-                  className="w-9 h-9 rounded-full bg-white border border-[#DCE0EE] hover:bg-[#F8F9FC] text-[#0F1633] flex items-center justify-center cursor-pointer"
+                  className="w-9 h-9 rounded-full bg-white border border-[#DCE0EE] hover:bg-[#F8F9FC] text-[#0F1633] flex items-center justify-center cursor-pointer disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingFeed ? 'animate-spin' : ''}`} />
                 </button>
+                <DevStatePreviewMenu
+                  size="md"
+                  onPreviewLoading={handlePreviewFeedLoading}
+                  onPreviewError={handlePreviewFeedError}
+                  onReset={handleRefreshWorkspace}
+                />
                 <button
                   type="button"
                   onClick={onStartFindCar}
@@ -976,16 +995,34 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                   Review agent proposals, counteroffer terms, or accept to connect.
                 </p>
               </div>
-              {filterRequestLabel && (
+              <div className="flex items-center gap-2">
+                {filterRequestLabel && (
+                  <button
+                    type="button"
+                    onClick={() => setOfferRequestFilterId(null)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E8FAF3] border border-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold cursor-pointer"
+                  >
+                    <span>{filterRequestLabel}</span>
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setOfferRequestFilterId(null)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E8FAF3] border border-[#66F7C2] text-[#0F1633] text-[11.5px] font-semibold cursor-pointer"
+                  onClick={handleRefreshWorkspace}
+                  disabled={isRefreshingFeed}
+                  aria-label="Refresh offers"
+                  title="Refresh offers"
+                  className="w-9 h-9 rounded-full bg-white border border-[#DCE0EE] hover:bg-[#F8F9FC] text-[#0F1633] flex items-center justify-center cursor-pointer disabled:opacity-50"
                 >
-                  <span>{filterRequestLabel}</span>
-                  <X className="w-3.5 h-3.5" />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingFeed ? 'animate-spin' : ''}`} />
                 </button>
-              )}
+                <DevStatePreviewMenu
+                  size="md"
+                  onPreviewLoading={handlePreviewFeedLoading}
+                  onPreviewError={handlePreviewFeedError}
+                  onReset={handleRefreshWorkspace}
+                />
+              </div>
             </div>
 
             {/* Filter Pills */}
