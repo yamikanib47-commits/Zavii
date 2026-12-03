@@ -145,7 +145,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
                 Buy Connection Credits
               </h1>
               <p className="text-[13px] text-[#6E758A] mt-1 leading-relaxed">
-                Connection credits are used for eligible accepted introductions on ZAVII. Sending offers and browsing opportunities do not consume credits.
+                Credits unlock direct contact details when your offer is accepted. Browsing requests and sending offers are free.
               </p>
             </div>
             <div className="px-3.5 py-2 rounded-2xl bg-[#121933] text-white text-right shrink-0">
@@ -188,7 +188,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
                       K{pkg.priceZmw}
                     </div>
                     <div className="text-[11px] text-[#6E758A] mt-0.5">
-                      K5 / credit · sample price
+                      K5 per credit
                     </div>
                   </div>
                 </button>
@@ -197,7 +197,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
           </div>
 
           <p className="text-[11.5px] text-[#6E758A]">
-            Illustrative prototype pricing (K5 per credit, subject to final commercial pricing). Credit deductions follow platform connection rules and are non-withdrawable.
+            Credits are K5 each and can be used anytime to unlock contacts after an offer is accepted.
           </p>
 
           <div className="flex justify-end">
@@ -235,7 +235,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E758A]">Price per credit (sample)</span>
+              <span className="text-[#6E758A]">Price per credit</span>
               <span className="font-medium text-[#0F1633] tabular-nums">K5</span>
             </div>
             <div className="flex justify-between">
@@ -284,7 +284,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
 
           <div className="space-y-2.5">
             <label className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[#6E758A] block">
-              Mobile Money Provider (Placeholder)
+              Mobile Money Provider
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {PROVIDERS.map((p) => {
@@ -331,7 +331,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
           <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12px] text-[#6E758A] space-y-1">
             <div className="font-semibold text-[#0F1633]">Payment instructions</div>
             <p>
-              After tapping Confirm and Pay, approve the mobile money prompt on {phone || 'your phone'}. Gateway integration (e.g. Lipila) is simulated in this prototype.
+              After tapping Confirm and Pay, approve the mobile money prompt on {phone || 'your phone'}.
             </p>
           </div>
 

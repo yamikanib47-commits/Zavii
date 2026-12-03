@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -20,10 +20,21 @@ import { LeadCard } from './components/LeadCard';
 import { ZaviiProCard } from './components/ZaviiProCard';
 import { CategoryIllustration } from './components/CategoryIllustration';
 import {
-  HelpModal,
   SignInModal,
   ZaviiProModal,
 } from './components/Modals';
+import {
+  ContextualHelpPanel,
+  GuidedTutorial,
+} from './components/tutorial/GuidedTutorial';
+import {
+  ContextualHelpTopicId,
+  hasCompletedRoleTour,
+  markRoleTourCompleted,
+  resetRoleTour,
+  TourId,
+  TourRole,
+} from './components/tutorial/tourTypes';
 import { LandingPage } from './components/landing/LandingPage';
 import { LaunchMode, resolveInitialLaunchMode } from './config/launchConfig';
 import { BuyerRequestFlow } from './components/BuyerRequestFlow';
@@ -193,12 +204,34 @@ function ZaviiWorkspace({
     INITIAL_CONSUMER_CONNECTIONS
   );
 
-  // Modal states
+  // Modal & Guided Onboarding states
   const [showFiltersPage, setShowFiltersPage] = useState(false);
   const [activeOpportunity, setActiveOpportunity] = useState<OpportunityRequest | null>(null);
   const [showProModal, setShowProModal] = useState(false);
   const [showSignInModal, setShowSignInModal] = useState(false);
-  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [activeTourId, setActiveTourId] = useState<TourId | null>(null);
+  const [tourStepIndex, setTourStepIndex] = useState<number>(0);
+  const [contextualHelpId, setContextualHelpId] =
+    useState<ContextualHelpTopicId | null>(null);
+  const dismissedSessionRolesRef = useRef<Set<TourRole>>(new Set());
+  const [requestedConsumerTab, setRequestedConsumerTab] = useState<{
+    tab: 'requests' | 'offers' | 'connections' | 'profile';
+    clearDetails?: boolean;
+    nonce: number;
+  } | null>(null);
+  const [consumerViewContext, setConsumerViewContext] = useState<{
+    tab: 'requests' | 'offers' | 'connections' | 'profile';
+    activeRequestId: string | null;
+    activeOfferId: string | null;
+    activeConnectionId: string | null;
+    showNotifications: boolean;
+  }>({
+    tab: 'offers',
+    activeRequestId: null,
+    activeOfferId: null,
+    activeConnectionId: null,
+    showNotifications: false,
+  });
   const [authPrompt, setAuthPrompt] = useState<{
     reason: ContextualAuthReason;
     targetOffer?: ConsumerOffer | null;
@@ -1069,7 +1102,7 @@ function ZaviiWorkspace({
   const handlePreviewOpportunitiesError = () => {
     setIsLoadingOpportunities(false);
     setOpportunitiesLoadError(
-      'Unable to load opportunities right now. Check your connection and try again.'
+      'Could not load requests right now. Check your connection and try again.'
     );
   };
 
@@ -1082,7 +1115,11 @@ function ZaviiWorkspace({
         (session?.accountStatus === 'suspended' ||
           session?.accountStatus === 'restricted'))
     ) {
-      setShowHelpModal(true);
+      handleAgentTabSelect('profile');
+      setRequestedAgentProfileSection({
+        section: 'help',
+        nonce: Date.now(),
+      });
       return;
     }
     if (target === 'verify' || (!target && session?.accountStatus === 'unverified')) {
@@ -1373,28 +1410,42 @@ function ZaviiWorkspace({
     id: WorkspaceTab;
     label: string;
     mobileLabel: string;
+    tourId: string;
     hasUnread?: boolean;
   }[] = [
-    { id: 'opportunities', label: 'Opportunities', mobileLabel: 'Opportunities' },
+    {
+      id: 'opportunities',
+      label: 'Requests',
+      mobileLabel: 'Requests',
+      tourId: 'agent-nav-opportunities',
+    },
     {
       id: 'my-offers',
       label: 'My Offers',
       mobileLabel: 'My Offers',
+      tourId: 'agent-nav-offers',
       hasUnread: unreadAgentOffersCount > 0,
     },
     {
       id: 'connections',
       label: 'Connections',
       mobileLabel: 'Connections',
+      tourId: 'agent-nav-connections',
       hasUnread: unreadAgentConnectionsCount > 0,
     },
     {
       id: 'wallet',
       label: 'Wallet',
       mobileLabel: 'Wallet',
+      tourId: 'agent-nav-wallet',
       hasUnread: unreadAgentWalletCount > 0,
     },
-    { id: 'profile', label: 'Profile', mobileLabel: 'Profile' },
+    {
+      id: 'profile',
+      label: 'Profile',
+      mobileLabel: 'Profile',
+      tourId: 'agent-nav-profile',
+    },
   ];
 
   const categories: { id: CarCategory; label: string }[] = [
@@ -1427,6 +1478,244 @@ function ZaviiWorkspace({
     }
   };
 
+  // Clear active tutorial or help overlays on logout
+  useEffect(() => {
+    if (!session?.isAuthenticated) {
+      setActiveTourId(null);
+      setTourStepIndex(0);
+    }
+  }, [session?.isAuthenticated]);
+
+  // Automatic first-time onboarding strictly isolated per authenticated role
+  useEffect(() => {
+    if (!session?.isAuthenticated) return;
+    if (
+      authPrompt ||
+      showFiltersPage ||
+      showProModal ||
+      showSignInModal ||
+      activeTourId ||
+      contextualHelpId
+    ) {
+      return;
+    }
+
+    if (view === 'consumer-dashboard') {
+      if (session.role === 'buyer' || session.role === 'seller') {
+        const roleKey: TourRole = session.role;
+        if (
+          !dismissedSessionRolesRef.current.has(roleKey) &&
+          !hasCompletedRoleTour(roleKey)
+        ) {
+          const timer = window.setTimeout(() => {
+            setTourStepIndex(0);
+            setActiveTourId(
+              roleKey === 'seller' ? 'seller-dashboard' : 'buyer-dashboard'
+            );
+          }, 320);
+          return () => window.clearTimeout(timer);
+        }
+      }
+    } else if (view === 'agent-dashboard' && session.agentStatus === 'approved') {
+      if (
+        !dismissedSessionRolesRef.current.has('agent') &&
+        !hasCompletedRoleTour('agent')
+      ) {
+        const timer = window.setTimeout(() => {
+          setTourStepIndex(0);
+          setActiveTourId('agent-dashboard');
+        }, 320);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [
+    session?.isAuthenticated,
+    session?.role,
+    session?.agentStatus,
+    view,
+    authPrompt,
+    showFiltersPage,
+    showProModal,
+    showSignInModal,
+    activeTourId,
+    contextualHelpId,
+  ]);
+
+  const startTour = useCallback((tourId: TourId) => {
+    setContextualHelpId(null);
+    setTourStepIndex(0);
+    setActiveTourId(tourId);
+  }, []);
+
+  const handleCompleteOrSkipTour = useCallback(
+    (tourId: TourId) => {
+      if (tourId === 'buyer-dashboard') {
+        markRoleTourCompleted('buyer');
+        dismissedSessionRolesRef.current.add('buyer');
+      } else if (tourId === 'seller-dashboard') {
+        markRoleTourCompleted('seller');
+        dismissedSessionRolesRef.current.add('seller');
+      } else if (tourId === 'agent-dashboard') {
+        markRoleTourCompleted('agent');
+        dismissedSessionRolesRef.current.add('agent');
+      }
+      setActiveTourId(null);
+      setTourStepIndex(0);
+    },
+    []
+  );
+
+  const handleTourTabSwitch = useCallback(
+    (requiredTab: string) => {
+      if (view === 'consumer-dashboard') {
+        if (
+          requiredTab === 'requests' ||
+          requiredTab === 'offers' ||
+          requiredTab === 'connections' ||
+          requiredTab === 'profile'
+        ) {
+          setRequestedConsumerTab({
+            tab: requiredTab,
+            clearDetails: true,
+            nonce: Date.now(),
+          });
+        }
+      } else if (view === 'agent-dashboard') {
+        if (
+          requiredTab === 'opportunities' ||
+          requiredTab === 'my-offers' ||
+          requiredTab === 'connections' ||
+          requiredTab === 'wallet' ||
+          requiredTab === 'profile'
+        ) {
+          setShowAgentNotificationCentre(false);
+          setActiveOpportunity(null);
+          setSelectedAgentOfferId(null);
+          setSelectedConnectionId(null);
+          setActiveTab(requiredTab);
+        }
+      }
+    },
+    [view]
+  );
+
+  const handleReplayRoleTour = useCallback(() => {
+    if (!session?.isAuthenticated) return;
+    if (view === 'agent-dashboard' && session.agentStatus === 'approved') {
+      resetRoleTour('agent');
+      dismissedSessionRolesRef.current.delete('agent');
+      setShowAgentNotificationCentre(false);
+      setActiveOpportunity(null);
+      setActiveTab('opportunities');
+      startTour('agent-dashboard');
+      return;
+    }
+    if (view === 'consumer-dashboard') {
+      const roleKey: TourRole = session.role === 'seller' ? 'seller' : 'buyer';
+      resetRoleTour(roleKey);
+      dismissedSessionRolesRef.current.delete(roleKey);
+      setRequestedConsumerTab({
+        tab: 'requests',
+        clearDetails: true,
+        nonce: Date.now(),
+      });
+      startTour(roleKey === 'seller' ? 'seller-dashboard' : 'buyer-dashboard');
+    }
+  }, [session?.isAuthenticated, session?.role, session?.agentStatus, view, startTour]);
+
+  const handleOpenContextualHelp = useCallback(() => {
+    if (view === 'find-car') {
+      setContextualHelpId('find-car');
+      return;
+    }
+    if (view === 'sell-car') {
+      setContextualHelpId('sell-car');
+      return;
+    }
+    if (view === 'agent-apply') {
+      setContextualHelpId('agent-apply');
+      return;
+    }
+    if (view === 'admin-dashboard') {
+      setContextualHelpId('admin-dashboard');
+      return;
+    }
+    if (view === 'browse-opportunities') {
+      startTour(activeOpportunity ? 'opportunity-detail' : 'public-browse');
+      return;
+    }
+    if (view === 'consumer-dashboard') {
+      if (consumerViewContext.showNotifications) {
+        startTour('notifications-section');
+        return;
+      }
+      if (
+        consumerViewContext.tab === 'requests' &&
+        consumerViewContext.activeRequestId
+      ) {
+        startTour('request-detail');
+        return;
+      }
+      if (consumerViewContext.tab === 'offers') {
+        startTour('offers-section');
+        return;
+      }
+      if (consumerViewContext.tab === 'connections') {
+        startTour('connections-section');
+        return;
+      }
+      if (consumerViewContext.tab === 'profile') {
+        startTour('profile-section');
+        return;
+      }
+      startTour(
+        session?.role === 'seller' ? 'seller-dashboard' : 'buyer-dashboard'
+      );
+      return;
+    }
+    if (view === 'agent-dashboard') {
+      if (showAgentNotificationCentre) {
+        startTour('notifications-section');
+        return;
+      }
+      if (activeTab === 'opportunities' && activeOpportunity) {
+        startTour('opportunity-detail');
+        return;
+      }
+      if (activeTab === 'opportunities') {
+        startTour('agent-dashboard');
+        return;
+      }
+      if (activeTab === 'my-offers') {
+        startTour('offers-section');
+        return;
+      }
+      if (activeTab === 'connections') {
+        startTour('connections-section');
+        return;
+      }
+      if (activeTab === 'wallet') {
+        startTour('wallet-section');
+        return;
+      }
+      if (activeTab === 'profile') {
+        startTour('profile-section');
+        return;
+      }
+      startTour('agent-dashboard');
+      return;
+    }
+    setContextualHelpId('general');
+  }, [
+    view,
+    activeOpportunity,
+    consumerViewContext,
+    session?.role,
+    showAgentNotificationCentre,
+    activeTab,
+    startTour,
+  ]);
+
   const sharedModals = (
     <>
       {authPrompt && (
@@ -1447,7 +1736,44 @@ function ZaviiWorkspace({
           onClose={() => setAuthPrompt(null)}
         />
       )}
-      {showHelpModal && <HelpModal onClose={() => setShowHelpModal(false)} />}
+      <GuidedTutorial
+        tourId={activeTourId}
+        stepIndex={tourStepIndex}
+        onStepChange={setTourStepIndex}
+        onRequestTabSwitch={handleTourTabSwitch}
+        onComplete={handleCompleteOrSkipTour}
+        onSkip={handleCompleteOrSkipTour}
+      />
+      <ContextualHelpPanel
+        topicId={contextualHelpId}
+        canStartTour={
+          Boolean(session?.isAuthenticated) && view !== 'admin-dashboard'
+        }
+        onStartTour={() => {
+          if (!session?.isAuthenticated) return;
+          if (session.role === 'agent' && session.agentStatus === 'approved') {
+            resetRoleTour('agent');
+            dismissedSessionRolesRef.current.delete('agent');
+            setActiveTab('opportunities');
+            setView('agent-dashboard');
+            startTour('agent-dashboard');
+          } else if (session.role === 'buyer' || session.role === 'seller') {
+            const roleKey: TourRole = session.role;
+            resetRoleTour(roleKey);
+            dismissedSessionRolesRef.current.delete(roleKey);
+            setRequestedConsumerTab({
+              tab: 'requests',
+              clearDetails: true,
+              nonce: Date.now(),
+            });
+            setView('consumer-dashboard');
+            startTour(
+              roleKey === 'seller' ? 'seller-dashboard' : 'buyer-dashboard'
+            );
+          }
+        }}
+        onClose={() => setContextualHelpId(null)}
+      />
     </>
   );
 
@@ -1493,7 +1819,10 @@ function ZaviiWorkspace({
   if (view === 'admin-dashboard') {
     return (
       <>
-        <AdminDashboard onExitAdmin={() => setView('guest-home')} />
+        <AdminDashboard
+          onExitAdmin={() => setView('guest-home')}
+          onOpenHelp={handleOpenContextualHelp}
+        />
         {sharedModals}
       </>
     );
@@ -1508,7 +1837,7 @@ function ZaviiWorkspace({
           onBackHome={() =>
             setView(session?.isAuthenticated ? 'consumer-dashboard' : 'guest-home')
           }
-          onOpenHelp={() => setShowHelpModal(true)}
+          onOpenHelp={handleOpenContextualHelp}
         />
         {sharedModals}
       </>
@@ -1524,7 +1853,7 @@ function ZaviiWorkspace({
           onBackHome={() =>
             setView(session?.isAuthenticated ? 'consumer-dashboard' : 'guest-home')
           }
-          onOpenHelp={() => setShowHelpModal(true)}
+          onOpenHelp={handleOpenContextualHelp}
         />
         {sharedModals}
       </>
@@ -1550,7 +1879,7 @@ function ZaviiWorkspace({
           }}
           onBackHome={() => setView('guest-home')}
           onGoToLogin={() => setAuthPrompt({ reason: 'agent-opportunities' })}
-          onOpenHelp={() => setShowHelpModal(true)}
+          onOpenHelp={handleOpenContextualHelp}
         />
         {sharedModals}
       </>
@@ -1599,7 +1928,10 @@ function ZaviiWorkspace({
             setView('agent-apply');
           }}
           onLogout={handleLogout}
-          onOpenHelp={() => setShowHelpModal(true)}
+          onOpenHelp={handleOpenContextualHelp}
+          onReplayTour={handleReplayRoleTour}
+          requestedTab={requestedConsumerTab}
+          onViewContextChange={setConsumerViewContext}
         />
         {sharedModals}
       </>
@@ -1661,7 +1993,16 @@ function ZaviiWorkspace({
               </nav>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenContextualHelp}
+                aria-label="Need a hand? Open help"
+                title="Need a hand?"
+                className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors"
+              >
+                <HelpCircle className="w-[17px] h-[17px]" strokeWidth={1.9} />
+              </button>
               <button
                 type="button"
                 onClick={() => setAuthPrompt({ reason: 'login' })}
@@ -1698,20 +2039,23 @@ function ZaviiWorkspace({
                     Back to overview
                   </button>
                   <h1 className="text-[26px] sm:text-[32px] font-bold tracking-[-0.025em] text-[#0F1633]">
-                    Explore live vehicle opportunities
+                    Browse open car requests
                   </h1>
                   <p className="text-[13.5px] text-[#4C5570] mt-1">
-                    Browse active buyer and seller requests across Zambia. Sign in or apply as an agent when you&apos;re ready to submit an offer.
+                    See cars buyers want and cars owners are selling across Zambia. Sign in as an approved agent when ready to send an offer.
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div
+                  data-tour="public-browse-filters"
+                  className="flex items-center gap-2 self-start sm:self-auto"
+                >
                   <button
                     type="button"
                     onClick={handleRefreshOpportunities}
                     disabled={isLoadingOpportunities}
-                    aria-label="Refresh opportunities"
-                    title="Refresh opportunities"
+                    aria-label="Refresh requests"
+                    title="Refresh requests"
                     className="w-9 h-9 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[#4C5570] inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw
@@ -1825,40 +2169,46 @@ function ZaviiWorkspace({
                 <CardListSkeleton count={4} columns={2} />
               ) : opportunitiesLoadError ? (
                 <ErrorStateCard
-                  title="Couldn't load opportunities"
+                  title="Couldn't load requests"
                   description={opportunitiesLoadError}
                   retryLabel="Retry"
                   onRetry={handleRefreshOpportunities}
                 />
               ) : displayedOpportunities.length === 0 ? (
-                showSavedOnly ? (
-                  <EmptyStateCard
-                    icon={<Bookmark className="w-5 h-5" />}
-                    title="No saved opportunities yet"
-                    description="Bookmark buyer or seller requests to track them here."
-                    primaryLabel="Browse all opportunities"
-                    onPrimary={() => setShowSavedOnly(false)}
-                  />
-                ) : (
-                  <EmptyStateCard
-                    icon={<Filter className="w-5 h-5" />}
-                    title="No opportunities match your filters"
-                    description="Adjust or clear your active filters to see open requests."
-                    primaryLabel="Clear filters"
-                    onPrimary={handleClearAllFilters}
-                  />
-                )
+                <div data-tour="public-browse-feed">
+                  {showSavedOnly ? (
+                    <EmptyStateCard
+                      icon={<Bookmark className="w-5 h-5" />}
+                      title="No saved requests yet"
+                      description="Bookmark buyer or seller requests to track them here."
+                      primaryLabel="Browse all requests"
+                      onPrimary={() => setShowSavedOnly(false)}
+                    />
+                  ) : (
+                    <EmptyStateCard
+                      icon={<Filter className="w-5 h-5" />}
+                      title="No requests match your filters"
+                      description="Adjust or clear your filters to see open requests."
+                      primaryLabel="Clear filters"
+                      onPrimary={handleClearAllFilters}
+                    />
+                  )}
+                </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {displayedOpportunities.map((item) => (
-                    <LeadCard
+                  {displayedOpportunities.map((item, idx) => (
+                    <div
                       key={item.id}
-                      opportunity={item}
-                      hasOffer={false}
-                      isSaved={savedOpportunityIds.includes(item.id)}
-                      onToggleSave={handleToggleSaveOpportunity}
-                      onViewOpportunity={(op) => setActiveOpportunity(op)}
-                    />
+                      data-tour={idx === 0 ? 'public-browse-feed' : undefined}
+                    >
+                      <LeadCard
+                        opportunity={item}
+                        hasOffer={false}
+                        isSaved={savedOpportunityIds.includes(item.id)}
+                        onToggleSave={handleToggleSaveOpportunity}
+                        onViewOpportunity={(op) => setActiveOpportunity(op)}
+                      />
+                    </div>
                   ))}
                 </div>
               )}
@@ -1922,7 +2272,7 @@ function ZaviiWorkspace({
           <button
             type="button"
             onClick={() => handleAgentTabSelect('opportunities')}
-            aria-label="Back to opportunities"
+            aria-label="Back to requests"
             className="w-9 h-9 rounded-full bg-[#EEF0F6] text-[#0F1633] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" strokeWidth={2.2} />
@@ -1936,7 +2286,7 @@ function ZaviiWorkspace({
             <ZaviiLogo size="sm" />
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => {
@@ -1969,8 +2319,18 @@ function ZaviiWorkspace({
 
             <button
               type="button"
+              onClick={handleOpenContextualHelp}
+              aria-label="Need a hand? Open help"
+              title="Need a hand?"
+              className="w-9 h-9 rounded-full text-[#0F1633] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
+            >
+              <HelpCircle className="w-[18px] h-[18px]" strokeWidth={1.9} />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowFiltersPage(true)}
-              aria-label="Filter opportunities"
+              aria-label="Filter requests"
               className="relative w-9 h-9 rounded-full text-[#0F1633] flex items-center justify-center hover:bg-[#F3F5F8] transition-colors cursor-pointer"
             >
               <Filter className="w-[18px] h-[18px]" strokeWidth={1.9} />
@@ -1999,7 +2359,7 @@ function ZaviiWorkspace({
 
             <nav
               className="flex items-center gap-4 md:gap-5 lg:gap-6 h-full overflow-x-auto"
-              aria-label="Agent workspace navigation"
+              aria-label="Agent navigation"
             >
               {navItems.map((item) => {
                 const isActive = activeTab === item.id;
@@ -2007,6 +2367,7 @@ function ZaviiWorkspace({
                   <button
                     key={item.id}
                     type="button"
+                    data-tour={item.tourId}
                     onClick={() => handleAgentTabSelect(item.id)}
                     className={`relative h-full inline-flex items-center gap-1.5 text-[12.5px] lg:text-[13.5px] whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       isActive
@@ -2069,7 +2430,7 @@ function ZaviiWorkspace({
                 {/* Help Icon right next to Bell */}
                 <button
                   type="button"
-                  onClick={() => setShowHelpModal(true)}
+                  onClick={handleOpenContextualHelp}
                   aria-label="Need a hand? Open help"
                   title="Need a hand?"
                   className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors shrink-0"
@@ -2095,7 +2456,7 @@ function ZaviiWorkspace({
               <>
                 <button
                   type="button"
-                  onClick={() => setShowHelpModal(true)}
+                  onClick={handleOpenContextualHelp}
                   aria-label="Need a hand? Open help"
                   title="Need a hand?"
                   className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer transition-colors shrink-0"
@@ -2116,7 +2477,7 @@ function ZaviiWorkspace({
       </header>
 
       {/* ==================================================================== */}
-      {/* MAIN WORKSPACE CONTENT                                               */}
+      {/* MAIN CONTENT                                                         */}
       {/* ==================================================================== */}
       <main className="flex-1 w-full max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-7 lg:pt-8">
         {showAgentNotificationCentre ? (
@@ -2124,7 +2485,7 @@ function ZaviiWorkspace({
             notifications={agentNotifications}
             backLabel={`Back to ${
               activeTab === 'opportunities'
-                ? 'Opportunities'
+                ? 'Requests'
                 : activeTab === 'my-offers'
                 ? 'My Offers'
                 : activeTab === 'connections'
@@ -2222,16 +2583,16 @@ function ZaviiWorkspace({
           <>
             {/* Tablet Hero Headline */}
             <h1 className="hidden sm:block lg:hidden text-[25px] font-semibold tracking-[-0.02em] text-[#0F1633] mb-4">
-              Find your next car opportunity.
+              Find your next car match.
             </h1>
 
             {/* Desktop Hero Headline */}
             <div className="hidden lg:block mb-5">
               <h1 className="text-[31px] font-semibold tracking-[-0.025em] text-[#0F1633] leading-tight">
-                Source the car. Earn the commission.
+                Find a car. Earn your fee.
               </h1>
               <p className="text-[13.5px] text-[#6E758A] mt-1">
-                Browse buyer and seller requests. Submit offers. Connect directly.
+                Browse buyer and seller requests. Send offers. Connect directly.
               </p>
             </div>
 
@@ -2474,8 +2835,8 @@ function ZaviiWorkspace({
                       type="button"
                       onClick={handleRefreshOpportunities}
                       disabled={isLoadingOpportunities}
-                      aria-label="Refresh opportunities"
-                      title="Refresh feed"
+                      aria-label="Refresh requests"
+                      title="Refresh requests"
                       className="w-7 h-7 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[#4C5570] inline-flex items-center justify-center cursor-pointer disabled:opacity-50"
                     >
                       <RefreshCw
@@ -2510,44 +2871,48 @@ function ZaviiWorkspace({
                   </div>
                 </div>
 
-                {/* Opportunity Cards List */}
+                {/* Request Cards List */}
                 {isLoadingOpportunities ? (
                   <CardListSkeleton count={3} />
                 ) : opportunitiesLoadError ? (
                   <ErrorStateCard
-                    title="Couldn't load opportunities"
+                    title="Couldn't load requests"
                     description={opportunitiesLoadError}
                     onRetry={handleRefreshOpportunities}
                   />
                 ) : displayedOpportunities.length === 0 ? (
-                  showSavedOnly ? (
-                    <EmptyStateCard
-                      icon={<Bookmark className="w-5 h-5" />}
-                      title="No saved opportunities yet"
-                      description="Bookmark buyer or seller requests to track them here."
-                      primaryLabel="Browse all opportunities"
-                      onPrimary={() => setShowSavedOnly(false)}
-                    />
-                  ) : (
-                    <EmptyStateCard
-                      icon={<Filter className="w-5 h-5" />}
-                      title="No opportunities match your filters"
-                      description="Adjust your filters to see open buyer and seller requests."
-                      primaryLabel="Clear filters"
-                      onPrimary={handleClearAllFilters}
-                    />
-                  )
+                  <div data-tour="agent-opp-feed">
+                    {showSavedOnly ? (
+                      <EmptyStateCard
+                        icon={<Bookmark className="w-5 h-5" />}
+                        title="No saved requests yet"
+                        description="Bookmark buyer or seller requests to track them here."
+                        primaryLabel="Browse all requests"
+                        onPrimary={() => setShowSavedOnly(false)}
+                      />
+                    ) : (
+                      <EmptyStateCard
+                        icon={<Filter className="w-5 h-5" />}
+                        title="No requests match your filters"
+                        description="Adjust your filters to see open buyer and seller requests."
+                        primaryLabel="Clear filters"
+                        onPrimary={handleClearAllFilters}
+                      />
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-3.5 sm:space-y-4">
                     {displayedOpportunities.map((item, index) => (
                       <React.Fragment key={item.id}>
-                        <LeadCard
-                          opportunity={item}
-                          hasOffer={submittedRequestIds.has(item.id)}
-                          isSaved={savedOpportunityIds.includes(item.id)}
-                          onToggleSave={handleToggleSaveOpportunity}
-                          onViewOpportunity={(op) => setActiveOpportunity(op)}
-                        />
+                        <div data-tour={index === 0 ? 'agent-opp-feed' : undefined}>
+                          <LeadCard
+                            opportunity={item}
+                            hasOffer={submittedRequestIds.has(item.id)}
+                            isSaved={savedOpportunityIds.includes(item.id)}
+                            onToggleSave={handleToggleSaveOpportunity}
+                            onViewOpportunity={(op) => setActiveOpportunity(op)}
+                          />
+                        </div>
 
                         {/* Tablet & Mobile Inline ZAVII Pro Card */}
                         {index === 0 && (
@@ -2667,7 +3032,7 @@ function ZaviiWorkspace({
               setAgentUnavailableNotice(null);
               setShowAgentNotificationCentre(true);
             }}
-            onOpenHelp={() => setShowHelpModal(true)}
+            onOpenHelp={handleOpenContextualHelp}
           />
         )}
 
@@ -2687,6 +3052,7 @@ function ZaviiWorkspace({
                 setSignedInContact(patch.businessName || patch.fullName || null);
               }
             }}
+            onReplayTour={handleReplayRoleTour}
             onLogout={handleLogout}
           />
         )}
@@ -2695,7 +3061,7 @@ function ZaviiWorkspace({
 
         {/* Quiet Footer Note */}
         <footer className="hidden sm:block text-center text-[11.5px] text-[#8A91A5] mt-8 pb-6">
-          Commission terms agreed directly between parties on completion.
+          Fees are agreed directly between parties on completion.
         </footer>
       </main>
 
@@ -2703,7 +3069,7 @@ function ZaviiWorkspace({
       {/* MOBILE BOTTOM NAVIGATION BAR (< 640px)                               */}
       {/* ==================================================================== */}
       <nav
-        aria-label="Mobile workspace navigation"
+        aria-label="Mobile agent navigation"
         className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E7EAF2] h-16 px-1.5 grid grid-cols-5 items-center"
       >
         {navItems.map((item) => {
@@ -2712,6 +3078,7 @@ function ZaviiWorkspace({
             <button
               key={item.id}
               type="button"
+              data-tour={item.tourId}
               onClick={() => handleAgentTabSelect(item.id)}
               className="flex flex-col items-center justify-center gap-0.5 cursor-pointer"
             >
@@ -2768,7 +3135,7 @@ function ZaviiWorkspace({
         />
       )}
 
-      {showHelpModal && <HelpModal onClose={() => setShowHelpModal(false)} />}
+      {sharedModals}
     </div>
   );
 }

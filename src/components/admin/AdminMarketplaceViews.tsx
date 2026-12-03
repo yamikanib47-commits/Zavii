@@ -467,7 +467,7 @@ export const OpportunitiesManagementView: React.FC<{
     <div className="space-y-5">
       <div>
         <h1 className="text-[22px] sm:text-[25px] font-bold tracking-tight text-[#0F1633]">
-          Opportunities
+          Requests
         </h1>
         <p className="text-[13px] text-[#5C647A] mt-0.5">
           Monitor cars wanted by buyers and vehicles put forward by sellers.
@@ -681,9 +681,9 @@ export const OpportunitiesManagementView: React.FC<{
                   type="button"
                   onClick={() =>
                     onRequestConfirm({
-                      title: 'Remove this opportunity?',
+                      title: 'Remove this request?',
                       description:
-                        'Removing this vehicle request deletes it from the active marketplace feed.',
+                        'Removing this car request takes it off the live Zavii feed.',
                       confirmLabel: 'Remove Request',
                       tone: 'danger',
                       details: [

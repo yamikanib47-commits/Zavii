@@ -600,7 +600,7 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
           {request.status !== 'Expired' && (
             <div className="sm:col-span-2">
               <label className="block text-[12px] font-semibold text-[#0F1633] mb-1.5">
-                Request validity window
+                How long this stays open
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {VALIDITY_OPTIONS.map((opt) => {
@@ -955,7 +955,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
             )}
           </div>
           <div className="text-right">
-            <div className="text-[11px] text-[#6E758A]">Validity</div>
+            <div className="text-[11px] text-[#6E758A]">Time left</div>
             <div className="text-[15px] sm:text-[16px] font-semibold text-[#0F1633] mt-1 tabular-nums">
               {request.expiresAtLabel}
             </div>
@@ -1058,9 +1058,12 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
       </div>
 
       {/* Lifecycle Controls */}
-      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-3">
+      <div
+        data-tour="req-detail-controls"
+        className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-3"
+      >
         <div className="text-[12px] font-semibold text-[#6E758A] uppercase tracking-[0.05em]">
-          Request Controls
+          Manage Request
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

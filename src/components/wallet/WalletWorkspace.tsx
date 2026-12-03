@@ -578,7 +578,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
       {credits === 0 && (
         <div className="rounded-[16px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#92400E]">
           <span>
-            <strong>0 credits left.</strong> Browsing &amp; offers stay free; buy connections to accept intros.
+            <strong>0 credits left.</strong> Browsing &amp; sending offers stay free; top up credits to unlock contacts.
           </span>
           <button
             type="button"
@@ -621,8 +621,8 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
         />
       ) : (
         <>
-          {/* 2. MEMBERSHIP / ACCESS CARD (Inspired by layered notched card in image_4feb2861.png) */}
-          <div className="relative pt-9">
+          {/* 2. MEMBERSHIP / ACCESS CARD */}
+          <div data-tour="wallet-balance-card" className="relative pt-9">
             {/* Top Mint-Green Layer peeking behind */}
             <div className="absolute top-0 left-0 right-0 h-14 rounded-t-[24px] bg-[#66F7C2] px-5 pt-2.5 flex items-start justify-between text-[#0F1633]">
               <div className="inline-flex items-center gap-2 text-[12px] font-semibold">
@@ -684,8 +684,9 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
             </div>
           </div>
 
-          {/* 3. QUICK ACTIONS (4 circular icon actions inside a clean rounded container) */}
+          {/* 3. QUICK ACTIONS */}
           <div
+            data-tour="wallet-quick-actions"
             className={`relative rounded-[22px] px-3 py-4 sm:px-6 border ${
               darkMode
                 ? 'bg-[#151A2C] border-[#222942]'

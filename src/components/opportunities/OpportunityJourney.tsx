@@ -131,15 +131,15 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
 
     requestConfirmation({
       kind: 'submit-offer',
-      title: 'Submit your offer?',
-      description: `You're about to send an offer for this ${opportunity.title.replace(/ wanted| — Sell request/i, '')} request.`,
+      title: isSeller ? 'Send your offer?' : 'Put forward this car?',
+      description: `You're about to send an offer for ${opportunity.title.replace(/ wanted| — Sell request/i, '')}.`,
       details: [
-        { label: 'Proposed price', value: formattedPrice },
-        { label: 'Commission', value: trimmedFee, highlight: true },
-        { label: 'Sourcing', value: sourcingMethod },
-        { label: 'Credits used', value: 'None (free to submit)' },
+        { label: 'Your price', value: formattedPrice },
+        { label: 'Your fee', value: trimmedFee, highlight: true },
+        { label: 'How you can help', value: sourcingMethod },
+        { label: 'Credits used', value: 'None (free to send)' },
       ],
-      primaryLabel: 'Confirm & Submit',
+      primaryLabel: 'Confirm & Send',
       secondaryLabel: 'Go Back',
       onConfirm: async () => {
         await new Promise((r) => setTimeout(r, 320));
@@ -156,24 +156,24 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           status: 'success',
           success: {
             kind: 'submit-offer',
-            title: 'Offer submitted successfully!',
+            title: 'Offer sent!',
             heroValue: formattedPrice,
             subtitle:
-              'Your offer has been sent to the requester. You can track its progress under My Offers.',
+              'Your offer has been sent. You can follow replies under My Offers.',
             summaryLabel: 'Vehicle request',
             summaryTitle: opportunity.title,
             summarySubtitle: `${reqRef} · ${opportunity.location}`,
             details: [
-              { label: 'Proposed price', value: formattedPrice },
-              { label: 'Commission', value: trimmedFee, highlight: true },
-              { label: 'Submitted', value: created.submittedAt },
+              { label: 'Your price', value: formattedPrice },
+              { label: 'Your fee', value: trimmedFee, highlight: true },
+              { label: 'Sent', value: created.submittedAt },
             ],
             primaryLabel: 'View My Offers',
             onPrimary: () => {
               closeAll();
               onGoToMyOffers();
             },
-            secondaryLabel: 'Back to Opportunities',
+            secondaryLabel: 'Back to Requests',
             onSecondary: () => {
               closeAll();
               onBackToOpportunities();
@@ -193,28 +193,28 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         <ActionSuccessCard
           config={{
             kind: 'submit-offer',
-            title: 'Offer submitted successfully!',
+            title: 'Offer sent!',
             heroValue: submittedOffer.proposedPrice || formatZmw(priceDigits),
             subtitle:
-              'Your offer has been sent to the requester. You can track its progress under My Offers.',
+              'Your offer has been sent. You can follow replies under My Offers.',
             summaryLabel: 'Vehicle request',
             summaryTitle: opportunity.title,
             summarySubtitle: `${reqRef} · ${opportunity.location}`,
             details: [
               {
-                label: 'Proposed price',
+                label: 'Your price',
                 value: submittedOffer.proposedPrice || formatZmw(priceDigits),
               },
               {
-                label: 'Commission',
+                label: 'Your fee',
                 value: submittedOffer.proposedFee,
                 highlight: true,
               },
-              { label: 'Submitted', value: submittedOffer.submittedAt },
+              { label: 'Sent', value: submittedOffer.submittedAt },
             ],
             primaryLabel: 'View My Offers',
             onPrimary: onGoToMyOffers,
-            secondaryLabel: 'Back to Opportunities',
+            secondaryLabel: 'Back to Requests',
             onSecondary: onBackToOpportunities,
           }}
         />
@@ -238,7 +238,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            Opportunity Details
+            Request Details
           </button>
           <span className="text-[11.5px] font-semibold text-[#6E758A] tabular-nums">
             {reqRef}
@@ -272,16 +272,18 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5"
         >
           <div>
-            <h1 className="text-[20px] font-semibold text-[#0F1633]">Submit Offer</h1>
+            <h1 className="text-[20px] font-semibold text-[#0F1633]">
+              {isSeller ? 'Send an offer' : 'Put forward a car'}
+            </h1>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Submitting an offer does not consume connection credits.
+              Sending an offer is free and does not use any credits.
             </p>
           </div>
 
           {/* A. Vehicle Sourcing Method */}
           <div className="space-y-2">
             <label className="block text-[12px] font-semibold text-[#0F1633]">
-              Vehicle sourcing method
+              How you can help
             </label>
             <div className="space-y-2">
               {SOURCING_METHODS.map((method) => {
@@ -416,7 +418,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             type="submit"
             className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
           >
-            Submit Offer
+            Send offer
           </button>
         </form>
       </section>
@@ -442,14 +444,14 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           <button
             type="button"
             onClick={onBackToOpportunities}
-            aria-label="Back to Opportunities"
+            aria-label="Back to Requests"
             className="w-9 h-9 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[#0F1633] flex items-center justify-center shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
             <h1 className="text-[18px] sm:text-[20px] font-semibold text-[#0F1633] truncate">
-              Opportunity Details
+              Request Details
             </h1>
             <div className="text-[11.5px] font-medium text-[#6E758A] tabular-nums">
               {reqRef}
@@ -462,7 +464,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             <button
               type="button"
               onClick={() => onToggleSave(opportunity.id)}
-              aria-label={isSaved ? 'Remove saved opportunity' : 'Save opportunity'}
+              aria-label={isSaved ? 'Remove saved request' : 'Save request'}
               aria-pressed={isSaved}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-[12px] font-medium cursor-pointer transition-colors ${
                 isSaved
@@ -480,7 +482,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           <button
             type="button"
             onClick={handleShare}
-            aria-label="Share opportunity"
+            aria-label="Share request"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white border border-[#E7EAF2] hover:bg-[#F3F5F8] text-[12px] font-medium text-[#0F1633] cursor-pointer shrink-0"
           >
             <Share2 className="w-3.5 h-3.5" />
@@ -585,7 +587,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             </div>
           </div>
           <div className="text-right">
-            <div className="text-[11px] text-[#6E758A]">Potential commission</div>
+            <div className="text-[11px] text-[#6E758A]">Your fee</div>
             <div className="text-[24px] sm:text-[26px] font-semibold text-[#118C5B] tabular-nums mt-0.5">
               {opportunity.feeDisplay}
             </div>
@@ -718,7 +720,10 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
       </div>
 
       {/* Primary Action Sticky Bottom Bar */}
-      <div className="fixed sm:static bottom-16 left-0 right-0 z-30 bg-white/95 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border-t sm:border-t-0 border-[#E7EAF2] px-4 py-3 sm:p-0">
+      <div
+        data-tour="opp-submit-offer-btn"
+        className="fixed sm:static bottom-16 left-0 right-0 z-30 bg-white/95 sm:bg-transparent backdrop-blur-md sm:backdrop-blur-none border-t sm:border-t-0 border-[#E7EAF2] px-4 py-3 sm:p-0"
+      >
         {existingOffer ? (
           <button
             type="button"
@@ -734,7 +739,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             onClick={onBackToOpportunities}
             className="w-full py-3.5 px-6 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
           >
-            Offers closed ({requestStatus}) · Return to Opportunities
+            Offers closed ({requestStatus}) · Back to Requests
           </button>
         ) : isAccountBlocked ? (
           <button
@@ -752,7 +757,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
               ? 'Account suspended · Contact support'
               : agentStatus === 'pending'
               ? 'Approval pending · View verification'
-              : 'Complete verification to submit offer'}
+              : 'Verify your account to send an offer'}
           </button>
         ) : (
           <button
@@ -766,7 +771,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             }}
             className="w-full py-3.5 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[14px] font-semibold shadow-[0_6px_20px_rgba(102,247,194,0.35)] cursor-pointer transition-colors"
           >
-            Submit an Offer
+            {isSeller ? 'Send an offer' : 'Put forward a car'}
           </button>
         )}
       </div>

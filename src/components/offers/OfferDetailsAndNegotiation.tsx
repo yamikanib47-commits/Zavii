@@ -218,14 +218,14 @@ export const OfferDetailsAndNegotiation: React.FC<
     setFormError(null);
     requestConfirmation({
       kind: 'counter-offer',
-      title: 'Send counteroffer?',
-      description: `Your revised terms will replace the previous proposal and notify ${offer.counterpartyName}.`,
+      title: 'Send new terms?',
+      description: `Your new price and fee will replace the current offer and notify ${offer.counterpartyName}.`,
       details: [
-        { label: 'Revised price', value: revisedPrice },
-        { label: 'Revised commission', value: revisedCommission, highlight: true },
-        { label: 'Commission payer', value: counterPayer },
+        { label: 'New price', value: revisedPrice },
+        { label: 'New fee', value: revisedCommission, highlight: true },
+        { label: 'Paid by', value: counterPayer },
       ],
-      primaryLabel: 'Confirm & Send Counteroffer',
+      primaryLabel: 'Confirm & Send',
       secondaryLabel: 'Keep Editing',
       onConfirm: async () => {
         await new Promise((r) => setTimeout(r, 280));
@@ -240,10 +240,10 @@ export const OfferDetailsAndNegotiation: React.FC<
           status: 'success',
           success: {
             kind: 'counter-offer',
-            title: 'Counteroffer sent!',
+            title: 'New terms sent!',
             heroValue: revisedPrice,
-            subtitle: `Your revised terms were sent to ${offer.counterpartyName}. Awaiting their response.`,
-            summaryLabel: 'Counteroffer summary',
+            subtitle: `Your updated terms were sent to ${offer.counterpartyName}. Waiting for their reply.`,
+            summaryLabel: 'Updated terms',
             summaryTitle: offer.requestTitle,
             summarySubtitle: `${revisedPrice} · ${revisedCommission} (${counterPayer})`,
             primaryLabel: 'Back to Offer Details',
@@ -276,7 +276,7 @@ export const OfferDetailsAndNegotiation: React.FC<
         <div className="rounded-[18px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#92400E]">
           <ArrowLeftRight className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            <strong>Counteroffer received:</strong> Review the revised terms below. You can accept, decline, or send a counteroffer.
+            <strong>New terms received:</strong> Check the updated price and fee below. You can accept, decline, or suggest different terms.
           </span>
         </div>
       )}
@@ -376,7 +376,7 @@ export const OfferDetailsAndNegotiation: React.FC<
         <dl className="space-y-2.5 text-[13px]">
           {offer.sourcingMethod && (
             <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Sourcing</dt>
+              <dt className="text-[#6E758A]">How they can help</dt>
               <dd className="font-medium text-[#0F1633] text-right">
                 {offer.sourcingMethod}
               </dd>
@@ -392,7 +392,7 @@ export const OfferDetailsAndNegotiation: React.FC<
           )}
           {offer.terms && (
             <div className="flex justify-between gap-4">
-              <dt className="text-[#6E758A]">Commission terms</dt>
+              <dt className="text-[#6E758A]">Fee terms</dt>
               <dd className="font-medium text-[#0F1633] text-right">
                 {offer.terms}
               </dd>
@@ -497,10 +497,10 @@ export const OfferDetailsAndNegotiation: React.FC<
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-[17px] font-semibold text-[#0F1633]">
-                Submit Counteroffer
+                Suggest different terms
               </h2>
               <p className="text-[12px] text-[#6E758A]">
-                Propose revised terms. Prior terms stay recorded in history.
+                Send a new price or fee. Earlier offers stay saved below.
               </p>
             </div>
             <button
@@ -646,7 +646,7 @@ export const OfferDetailsAndNegotiation: React.FC<
               type="submit"
               className="min-h-[44px] px-6 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold cursor-pointer"
             >
-              Send Counteroffer
+              Send new terms
             </button>
           </div>
         </form>
@@ -667,17 +667,17 @@ export const OfferDetailsAndNegotiation: React.FC<
 
         {history.length === 0 ? (
           <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-4 text-[12.5px] text-[#6E758A]">
-            No negotiation history yet. This is the initial offer — accept, decline, or send a counteroffer to start negotiating terms.
+            No updates yet. This is the first offer — accept it, decline it, or suggest different terms.
           </div>
         ) : (
           <ol className="space-y-3">
             {history.map((entry, idx) => {
               const stepLabel =
                 idx === 0
-                  ? 'Original offer'
+                  ? 'First offer'
                   : entry.status === 'Accepted'
-                  ? 'Final accepted terms'
-                  : 'Counteroffer';
+                  ? 'Agreed terms'
+                  : 'New terms';
               const actorBadge =
                 entry.actor === 'agent'
                   ? 'Agent'
@@ -744,7 +744,10 @@ export const OfferDetailsAndNegotiation: React.FC<
 
       {/* Action Bar */}
       {!showCounterForm && (
-        <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-2.5">
+        <div
+          data-tour="offer-detail-actions"
+          className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-2.5"
+        >
           {isAccepted && hasConnection && onViewConnection && (
             <button
               type="button"
@@ -766,8 +769,8 @@ export const OfferDetailsAndNegotiation: React.FC<
                   className="min-h-[46px] px-5 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] disabled:opacity-50 disabled:cursor-not-allowed text-[#0F1633] text-[13.5px] font-semibold cursor-pointer transition-colors"
                 >
                   {offer.status === 'Counteroffer Received'
-                    ? 'Accept Counteroffer'
-                    : 'Accept Offer'}
+                    ? 'Accept new terms'
+                    : 'Accept offer'}
                 </button>
                 <button
                   type="button"
@@ -776,7 +779,7 @@ export const OfferDetailsAndNegotiation: React.FC<
                   className="min-h-[46px] px-5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
-                  Counteroffer
+                  Suggest different terms
                 </button>
               </div>
               <button
@@ -853,7 +856,7 @@ export const OfferDetailsAndNegotiation: React.FC<
                     tone: 'danger',
                     title:
                       offer.status === 'Counteroffer Sent'
-                        ? 'Withdraw your counteroffer?'
+                        ? 'Cancel your new terms?'
                         : 'Withdraw your offer?',
                     description: `Withdrawing cancels your active proposal on ${offer.requestTitle}.`,
                     details: [
@@ -888,7 +891,7 @@ export const OfferDetailsAndNegotiation: React.FC<
               >
                 <Undo2 className="w-4 h-4" />
                 {offer.status === 'Counteroffer Sent'
-                  ? 'Withdraw Counteroffer'
+                  ? 'Withdraw new terms'
                   : 'Withdraw Offer'}
               </button>
             </div>
@@ -908,7 +911,7 @@ export const OfferDetailsAndNegotiation: React.FC<
                     onClick={onBrowseOpportunities}
                     className="min-h-[40px] px-4 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
                   >
-                    Browse Opportunities
+                    Browse Requests
                   </button>
                 )}
                 <button

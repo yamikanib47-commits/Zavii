@@ -986,10 +986,10 @@ export const ReportsModerationView: React.FC<{
     <div className="space-y-5">
       <div>
         <h1 className="text-[22px] sm:text-[25px] font-bold tracking-tight text-[#0F1633]">
-          Reports &amp; Moderation
+          Reported Issues
         </h1>
         <p className="text-[13px] text-[#5C647A] mt-0.5">
-          Review reported users, flagged vehicle requests, and commission complaints.
+          Check reported users, flagged car requests, and fee queries.
         </p>
       </div>
 

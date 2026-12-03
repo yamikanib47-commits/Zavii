@@ -747,9 +747,13 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
 /* -------------------------------------------------------------------------- */
 interface HelpSupportProps {
   onFeedback: (msg: string) => void;
+  onReplayTour?: () => void;
 }
 
-export const HelpSupportSection: React.FC<HelpSupportProps> = ({ onFeedback }) => {
+export const HelpSupportSection: React.FC<HelpSupportProps> = ({
+  onFeedback,
+  onReplayTour,
+}) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [topic, setTopic] = useState<
     | 'Contact support'
@@ -772,13 +776,33 @@ export const HelpSupportSection: React.FC<HelpSupportProps> = ({ onFeedback }) =
 
   return (
     <div className="space-y-4">
+      {onReplayTour && (
+        <div className="bg-[#E8FAF3] border border-[#66F7C2] rounded-[20px] p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[15px] font-semibold text-[#0F1633]">
+              Need a quick refresher?
+            </h3>
+            <p className="text-[12.5px] text-[#3E4B63] mt-0.5">
+              Walk through your main dashboard tools step by step.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onReplayTour}
+            className="px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-semibold cursor-pointer shrink-0 transition-colors"
+          >
+            Take a quick guided tour
+          </button>
+        </div>
+      )}
+
       {/* Safety Guidance */}
       <div className="bg-[#121933] text-white rounded-[20px] p-5 sm:p-6 flex items-start gap-3.5">
         <Shield className="w-5 h-5 text-[#66F7C2] shrink-0 mt-0.5" />
         <div>
           <h3 className="text-[15px] font-semibold">ZAVII Safety Guidance</h3>
           <p className="text-[12.5px] text-white/75 mt-1 leading-relaxed">
-            Always inspect the vehicle, verify ZRA duty clearance and the original registration book in person in a safe public location, and agree commission terms on ZAVII before making any payment.
+            Always inspect the car, check ZRA customs clearance and the original white book in person in a safe public place, and agree on the fee inside Zavii before paying anyone.
           </p>
         </div>
       </div>

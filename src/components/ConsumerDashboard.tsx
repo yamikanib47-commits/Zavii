@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Car,
@@ -76,6 +76,19 @@ interface ConsumerDashboardProps {
   onSwitchToAgent: () => void;
   onLogout: () => void;
   onOpenHelp: () => void;
+  onReplayTour?: () => void;
+  requestedTab?: {
+    tab: 'requests' | 'offers' | 'connections' | 'profile';
+    clearDetails?: boolean;
+    nonce: number;
+  } | null;
+  onViewContextChange?: (ctx: {
+    tab: 'requests' | 'offers' | 'connections' | 'profile';
+    activeRequestId: string | null;
+    activeOfferId: string | null;
+    activeConnectionId: string | null;
+    showNotifications: boolean;
+  }) => void;
 }
 
 type ConsumerTab = 'requests' | 'offers' | 'connections' | 'profile';
@@ -135,6 +148,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   onSwitchToAgent,
   onLogout,
   onOpenHelp,
+  onReplayTour,
+  requestedTab = null,
+  onViewContextChange,
 }) => {
   const [activeTab, setActiveTab] = useState<ConsumerTab>('offers');
   const [requestFilter, setRequestFilter] = useState<
@@ -164,6 +180,35 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
 
   const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
   const { openOfferAgreement } = useLegal();
+
+  useEffect(() => {
+    if (!requestedTab) return;
+    setActiveTab(requestedTab.tab);
+    setShowNotificationCentre(false);
+    setUnavailableNotice(null);
+    if (requestedTab.clearDetails) {
+      setSelectedRequestId(null);
+      setSelectedOfferId(null);
+      setSelectedConnectionId(null);
+    }
+  }, [requestedTab]);
+
+  useEffect(() => {
+    onViewContextChange?.({
+      tab: activeTab,
+      activeRequestId: selectedRequestId,
+      activeOfferId: selectedOfferId,
+      activeConnectionId: selectedConnectionId,
+      showNotifications: showNotificationCentre,
+    });
+  }, [
+    activeTab,
+    selectedRequestId,
+    selectedOfferId,
+    selectedConnectionId,
+    showNotificationCentre,
+    onViewContextChange,
+  ]);
 
   // PHASE 2 (Zo): Replace timed refresh with real API fetch + error handling.
   const handleRefreshWorkspace = () => {
@@ -242,7 +287,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         if (!req) {
           setUnavailableNotice({
             notificationId: notif.id,
-            title: 'Request unavailable',
+            title: 'Request no longer available',
             reason:
               dest.unavailableReason ||
               'This request was deleted or is no longer available.',
@@ -272,7 +317,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         if (!off) {
           setUnavailableNotice({
             notificationId: notif.id,
-            title: 'Offer unavailable',
+            title: 'Offer no longer available',
             reason:
               dest.unavailableReason ||
               'This offer was removed or is no longer available.',
@@ -304,10 +349,10 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         if (!conn) {
           setUnavailableNotice({
             notificationId: notif.id,
-            title: 'Connection unavailable',
+            title: 'Connection no longer available',
             reason:
               dest.unavailableReason ||
-              'This connection is archived or no longer active in your workspace.',
+              'This connection has ended or is no longer active.',
             fallbackLabel: 'View connections',
             onFallback: () => {
               setShowNotificationCentre(false);
@@ -488,6 +533,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                   <button
                     key={item.id}
                     type="button"
+                    data-tour={`consumer-nav-${item.id}`}
                     onClick={() => handleTabSelect(item.id)}
                     className={`relative h-full inline-flex items-center text-[13.5px] whitespace-nowrap cursor-pointer transition-colors ${
                       isActive
@@ -516,16 +562,18 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={onStartFindCar}
+              data-tour="consumer-new-request"
+              onClick={session.role === 'seller' ? onStartSellCar : onStartFindCar}
               className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              New request
+              {session.role === 'seller' ? 'Sell my car' : 'New request'}
             </button>
 
             {/* Notification Bell (Mobile & Desktop) */}
             <button
               type="button"
+              data-tour="consumer-notifications-btn"
               onClick={() =>
                 showNotificationCentre
                   ? setShowNotificationCentre(false)
@@ -559,7 +607,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               onClick={onOpenHelp}
               aria-label="Need a hand? Open help"
               title="Need a hand?"
-              className="hidden sm:flex w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] items-center justify-center cursor-pointer transition-colors shrink-0"
+              className="flex w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] text-[#0F1633] items-center justify-center cursor-pointer transition-colors shrink-0"
             >
               <HelpCircle className="w-[17px] h-[17px]" strokeWidth={1.9} />
             </button>
@@ -661,7 +709,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         {/* MY REQUESTS */}
         {activeTab === 'requests' && selectedRequestId && !activeRequestDetail && (
           <UnavailableContentCard
-            title="Request unavailable"
+            title="Request no longer available"
             description="This request was deleted or is no longer available."
             backLabel="Back to My Requests"
             onBack={() => setSelectedRequestId(null)}
@@ -695,14 +743,14 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         )}
 
         {activeTab === 'requests' && !activeRequestDetail && (
-          <section className="max-w-3xl space-y-4">
+          <section data-tour="consumer-requests-list" className="max-w-3xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
                   My Requests
                 </h1>
                 <p className="text-[13px] text-[#6E758A] mt-0.5">
-                  Manage active, paused, expired, and closed vehicle requests.
+                  View and update your car requests here.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -724,6 +772,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 />
                 <button
                   type="button"
+                  data-tour="consumer-new-request"
                   onClick={onStartFindCar}
                   className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium hover:bg-[#1B254F] cursor-pointer"
                 >
@@ -731,6 +780,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-tour="consumer-sell-car-btn"
                   onClick={onStartSellCar}
                   className="px-4 py-2 rounded-full bg-white border border-[#DCE0EE] text-[#0F1633] text-[12.5px] font-medium hover:bg-[#F8F9FC] cursor-pointer"
                 >
@@ -819,7 +869,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                       }
                       leftSecondary={req.location}
                       centerValue={req.expiresAtLabel}
-                      centerLabel="Validity"
+                      centerLabel="Time left"
                       rightPrimary={String(reqOffersCount)}
                       rightLabel="Offers"
                       rightSecondary={
@@ -909,7 +959,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         {/* PERSONALISED OFFERS & OFFER DETAILS */}
         {activeTab === 'offers' && selectedOfferId && !activeOfferDetail && (
           <UnavailableContentCard
-            title="Offer unavailable"
+            title="Offer no longer available"
             description="This offer was removed or is no longer active."
             backLabel="Back to Offers"
             onBack={() => setSelectedOfferId(null)}
@@ -985,14 +1035,14 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         )}
 
         {activeTab === 'offers' && !activeOfferDetail && (
-          <section className="max-w-3xl space-y-4">
+          <section data-tour="consumer-offers-list" className="max-w-3xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
                   Personalised Offers
                 </h1>
                 <p className="text-[13px] text-[#6E758A] mt-0.5">
-                  Review agent proposals, counteroffer terms, or accept to connect.
+                  Review offers, suggest new terms, or accept to get connected.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1239,6 +1289,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             requestedSection={requestedProfileSection}
             onUpdateSession={onUpdateSession}
             onSwitchToAgent={onSwitchToAgent}
+            onReplayTour={onReplayTour}
             onLogout={onLogout}
           />
         )}
@@ -1257,6 +1308,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             <button
               key={item.id}
               type="button"
+              data-tour={`consumer-nav-${item.id}`}
               onClick={() => handleTabSelect(item.id)}
               className="flex flex-col items-center justify-center gap-0.5 cursor-pointer"
             >

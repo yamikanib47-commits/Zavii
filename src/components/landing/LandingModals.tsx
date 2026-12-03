@@ -70,7 +70,7 @@ export const LandingModals: React.FC<LandingModalsProps> = ({ modal, onClose }) 
                 Zavii collects only the details required to coordinate vehicle sourcing requests, seller mandates, and early-access notifications.
               </p>
               <p>
-                Private contact numbers and emails are never exposed publicly on opportunity cards. Contact details are shared only after both parties accept an offer and establish a connection.
+                Private contact numbers and emails are never shown publicly on request cards. Contact details are shared only after both sides accept an offer and get connected.
               </p>
               <p>
                 Waitlist entries are used solely to notify you about early access and launch availability in your selected Zambian city.

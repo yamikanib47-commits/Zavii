@@ -15,8 +15,8 @@ import { useActionFeedback } from '../feedback/ActionFeedback';
 
 const CANCEL_REASONS = [
   'Too expensive',
-  'Not enough relevant opportunities',
-  'Not using the platform enough',
+  'Not enough matching requests',
+  'Not using Zavii enough',
   'Taking a break',
   'Other',
 ];
@@ -81,7 +81,7 @@ export const PlansComparisonView: React.FC<PlansComparisonProps> = ({
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#E7EAF2] text-[12px] font-medium text-[#0F1633] hover:bg-[#F8F9FC] cursor-pointer"
         >
           <Edit3 className="w-3.5 h-3.5" />
-          {editingSamples ? 'Done editing samples' : 'Edit sample values'}
+          {editingSamples ? 'Done editing rates' : 'Edit plan rates'}
         </button>
       </div>
 
@@ -89,14 +89,14 @@ export const PlansComparisonView: React.FC<PlansComparisonProps> = ({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h1 className="text-[22px] font-semibold text-[#0F1633] tracking-[-0.02em]">
-              Agent Subscription Plans
+              Agent Membership Plans
             </h1>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Subscriptions provide platform access and daily connection allowances. Sample pricing shown for prototype review.
+              Choose a plan to stay active and set how many buyer or seller contacts you can unlock each day.
             </p>
           </div>
           <span className="px-2.5 py-1 rounded-full bg-[#F3F5F8] text-[#6E758A] text-[11px] font-medium">
-            Sample prototype rates
+            ZMW plans
           </span>
         </div>
 
@@ -127,7 +127,7 @@ export const PlansComparisonView: React.FC<PlansComparisonProps> = ({
                   {editingSamples && plan.id !== 'free' ? (
                     <div className="space-y-2 bg-white p-2.5 rounded-xl border border-[#DCE0EE]">
                       <label className="block text-[10.5px] text-[#6E758A]">
-                        Sample price (K)
+                        Plan price (K)
                         <input
                           type="number"
                           min={0}
@@ -290,7 +290,7 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
 
           <div className="rounded-[16px] bg-[#F8F9FC] border border-[#E7EAF2] p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-[12.5px]">
             <div>
-              <span className="text-[#6E758A] block">Sample price</span>
+              <span className="text-[#6E758A] block">Plan price</span>
               <span className="font-semibold text-[#0F1633] tabular-nums">
                 {currentPlan.priceZmw === 0
                   ? 'Free'
@@ -484,7 +484,7 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
               ))}
             </ul>
             <p className="text-[11.5px] text-[#6E758A] pt-1 border-t border-[#E7EAF2]">
-              When it takes effect: Your new plan takes effect on your next renewal date ({subscription.nextRenewalDate}). Final billing policy and proration rules apply at launch.
+              When it changes: Your new plan starts on your next renewal date ({subscription.nextRenewalDate}).
             </p>
           </div>
 

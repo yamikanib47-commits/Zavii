@@ -273,7 +273,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   ['02', 'Add professional profile'],
                   ['03', 'Confirm specialisation & ID'],
                   ['04', 'Application reviewed by ZAVII'],
-                  ['05', 'Access restricted opportunities'],
+                  ['05', 'See buyer & seller requests'],
                 ].map(([num, label]) => (
                   <li key={num} className="flex items-center gap-3">
                     <span className="text-[10.5px] font-semibold text-[#66F7C2] tabular-nums">
@@ -1178,7 +1178,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     Application under review.
                   </h1>
                   <p className="text-[12.5px] text-[#6E758A] mt-1">
-                    Thank you, {fullName}. We&apos;re verifying {businessName} before unlocking restricted buyer and seller opportunities.
+                    Thank you, {fullName}. We&apos;re verifying {businessName} before unlocking buyer and seller requests.
                   </p>
                 </div>
 

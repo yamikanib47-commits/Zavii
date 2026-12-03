@@ -62,6 +62,7 @@ interface ProfileHubProps {
   onOpenProModal?: () => void;
   onUpdateSession: (patch: Partial<AuthSession>) => void;
   onSwitchToAgent?: () => void;
+  onReplayTour?: () => void;
   onLogout: () => void;
 }
 
@@ -73,6 +74,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   onOpenProModal,
   onUpdateSession,
   onSwitchToAgent,
+  onReplayTour,
   onLogout,
 }) => {
   const { documents, openDocument, setDocuments, refreshLegalStatus } = useLegal();
@@ -334,7 +336,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
           />
         );
       case 'help':
-        return <HelpSupportSection onFeedback={showToast} />;
+        return <HelpSupportSection onFeedback={showToast} onReplayTour={onReplayTour} />;
       case 'legal':
         return (
           <LegalCentreSection
@@ -459,9 +461,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             )}
 
             {/* Grouped Clean List Cards matching inspiration */}
-            {groupedNav.map((group) => (
+            {groupedNav.map((group, groupIdx) => (
               <div
                 key={group.key}
+                data-tour={groupIdx === 0 ? 'profile-nav-list' : undefined}
                 className="bg-white rounded-[20px] border border-[#E7EAF2] divide-y divide-[#F0F2F7] overflow-hidden"
               >
                 {group.items.map((item) => (
@@ -608,9 +611,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
           )}
 
           {/* Grouped White Navigation Cards */}
-          {groupedNav.map((group) => (
+          {groupedNav.map((group, groupIdx) => (
             <nav
               key={group.key}
+              data-tour={groupIdx === 0 ? 'profile-nav-list' : undefined}
               aria-label={`${group.key} settings`}
               className="bg-white rounded-[20px] border border-[#E7EAF2] divide-y divide-[#F0F2F7] overflow-hidden"
             >

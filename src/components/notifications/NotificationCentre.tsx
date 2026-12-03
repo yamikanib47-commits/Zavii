@@ -251,6 +251,7 @@ export const NotificationCentre: React.FC<NotificationCentreProps> = ({
         {/* Single Filter Row: All / Unread / Read */}
         {visibleNotifications.length > 0 && (
           <div
+            data-tour="notif-filter-tabs"
             role="tablist"
             aria-label="Filter notifications"
             className="bg-white rounded-full p-1 inline-grid grid-cols-3 border border-[#E7EAF2] w-full sm:w-[276px]"

@@ -73,16 +73,16 @@ export const ConnectionCreatedScreen: React.FC<ConnectionCreatedProps> = ({
         heroValue: connection.agreedPrice || connection.agreedFee,
         subtitle:
           'Your offer has been accepted. You can now coordinate next steps directly.',
-        summaryLabel: 'Connected opportunity',
+        summaryLabel: 'Matched request',
         summaryTitle: connection.title,
         summarySubtitle: `${connection.refCode} · ${connection.partyName} · ${connection.location}`,
         details: [
           {
-            label: 'Agreed commission',
+            label: 'Agreed fee',
             value: connection.agreedFee,
             highlight: true,
           },
-          { label: 'Connection date', value: connection.createdAt },
+          { label: 'Connected on', value: connection.createdAt },
         ],
         primaryLabel: 'View Connection',
         onPrimary: () => onViewConnection(connection),
@@ -176,11 +176,11 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   if (selectedOfferId && !liveOffer) {
     return (
       <UnavailableContentCard
-        title="Offer unavailable"
-        description="This offer was removed or is no longer active."
+        title="Offer no longer available"
+        description="This offer was removed or has closed."
         backLabel="Back to Offers"
         onBack={() => setSelectedOfferId(null)}
-        secondaryLabel="Browse Opportunities"
+        secondaryLabel="Browse Requests"
         onSecondary={onBackToOpportunities}
       />
     );
@@ -277,7 +277,7 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
 
   /* Offers List View */
   return (
-    <section className="max-w-3xl space-y-4">
+    <section data-tour="agent-offers-list" className="max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
           My Offers
@@ -287,7 +287,7 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
           onClick={onBackToOpportunities}
           className="text-[12.5px] font-medium text-[#118C5B] hover:underline cursor-pointer"
         >
-          Browse opportunities →
+          Browse requests →
         </button>
       </div>
 
@@ -343,12 +343,12 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
           title={offers.length === 0 ? 'No offers sent yet' : `No ${filter.toLowerCase()} offers`}
           description={
             offers.length === 0
-              ? 'Browse open buyer and seller requests and submit an offer to see it here.'
-              : 'No offers match this status filter right now.'
+              ? 'Browse open buyer and seller requests and send an offer to see it here.'
+              : 'No offers match this filter right now.'
           }
-          primaryLabel={offers.length === 0 ? 'Browse Opportunities' : 'Show all offers'}
+          primaryLabel={offers.length === 0 ? 'Browse Requests' : 'Show all offers'}
           onPrimary={offers.length === 0 ? onBackToOpportunities : () => setFilter('All')}
-          secondaryLabel={offers.length > 0 ? 'Browse Opportunities' : undefined}
+          secondaryLabel={offers.length > 0 ? 'Browse Requests' : undefined}
           onSecondary={offers.length > 0 ? onBackToOpportunities : undefined}
         />
       ) : (
@@ -442,12 +442,12 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
   if (selectedConnectionId && !activeConnection) {
     return (
       <UnavailableContentCard
-        title="Connection unavailable"
-        description="This connection was archived or is no longer active in your workspace."
+        title="Connection no longer available"
+        description="This introduction was archived or is no longer active."
         backLabel="Back to Connections"
         onBack={() => onSelectConnection(null)}
         secondaryLabel={
-          viewerRole === 'consumer' ? 'Review offers' : 'Browse Opportunities'
+          viewerRole === 'consumer' ? 'Review offers' : 'Browse Requests'
         }
         onSecondary={onBackToOpportunities}
       />
@@ -522,7 +522,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
               onClick={onBackToOpportunities}
               className="px-3.5 py-1.5 rounded-full bg-white border border-[#FECACA] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
             >
-              {viewerRole === 'consumer' ? 'Review offers' : 'Browse opportunities'}
+              {viewerRole === 'consumer' ? 'Review offers' : 'Browse requests'}
             </button>
           </div>
         )}
@@ -615,7 +615,10 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
         </div>
 
         {/* 5-Stage Interactive Progress Tracker */}
-        <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
+        <div
+          data-tour="conn-progress-tracker"
+          className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-[15px] font-semibold text-[#0F1633]">
               Connection Progress
@@ -940,7 +943,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
 
   /* Connections List View */
   return (
-    <section className="max-w-3xl space-y-4">
+    <section data-tour="connections-list" className="max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] text-[#0F1633]">
           Connections
@@ -952,7 +955,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
         >
           {viewerRole === 'consumer'
             ? 'Review offers →'
-            : 'Find more opportunities →'}
+            : 'Find more requests →'}
         </button>
       </div>
 
@@ -962,11 +965,11 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
           title="No connections yet"
           description={
             viewerRole === 'consumer'
-              ? 'Accept an offer to connect directly with an agent.'
-              : 'When a buyer or seller accepts your offer, your connection appears here.'
+              ? 'Accept an offer to unlock the agent’s phone number and WhatsApp.'
+              : 'When a buyer or seller accepts your offer, their contact details appear here.'
           }
           primaryLabel={
-            viewerRole === 'consumer' ? 'Review offers' : 'Explore opportunities'
+            viewerRole === 'consumer' ? 'Review offers' : 'Browse requests'
           }
           onPrimary={onBackToOpportunities}
         />

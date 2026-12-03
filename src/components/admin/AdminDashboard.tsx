@@ -5,6 +5,7 @@ import {
   Car,
   CreditCard,
   FileText,
+  HelpCircle,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -78,6 +79,7 @@ import {
 
 interface AdminDashboardProps {
   onExitAdmin: () => void;
+  onOpenHelp?: () => void;
 }
 
 interface NavGroup {
@@ -93,19 +95,20 @@ interface NavGroup {
 const SECTION_LABELS: Record<AdminSectionId, string> = {
   dashboard: 'Dashboard',
   users: 'Users',
-  opportunities: 'Opportunities',
+  opportunities: 'Requests',
   offers: 'Offers',
   connections: 'Connections',
   'wallet-payments': 'Wallet & Payments',
   memberships: 'Memberships',
   commissions: 'Commission Management',
-  reports: 'Reports & Moderation',
+  reports: 'Reported Issues',
   settings: 'Platform Settings',
   account: 'Account Settings',
 };
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin,
+  onOpenHelp,
 }) => {
   const [section, setSection] = useState<AdminSectionId>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -233,7 +236,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         },
         {
           id: 'opportunities',
-          label: 'Opportunities',
+          label: 'Requests',
           icon: Car,
           badgeCount: flaggedOppsCount || undefined,
         },
@@ -259,7 +262,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       items: [
         {
           id: 'reports',
-          label: 'Reports & Moderation',
+          label: 'Reported Issues',
           icon: ShieldAlert,
           badgeCount: openReportsCount || undefined,
         },
@@ -436,7 +439,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setConfirmState({
       title: 'Sign out of Admin Console?',
       description:
-        'You will exit the administrator workspace and return to Zavii.',
+        'You will exit the admin console and return to Zavii.',
       confirmLabel: 'Sign Out',
       onConfirm: onExitAdmin,
     });
@@ -652,6 +655,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onReset={handleRefreshSection}
             />
 
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={onOpenHelp}
+                aria-label="Help"
+                title="Need a hand?"
+                className="w-9 h-9 rounded-full bg-[#F3F5F8] hover:bg-[#E7EAF2] border border-[#E7EAF2] text-[#0F1633] flex items-center justify-center cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => handleSelectSection('reports')}
@@ -794,7 +809,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           [
             { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
             { id: 'users', label: 'Users', icon: Users },
-            { id: 'opportunities', label: 'Opps', icon: Car },
+            { id: 'opportunities', label: 'Requests', icon: Car },
             { id: 'wallet-payments', label: 'Finance', icon: Wallet },
           ] as const
         ).map((item) => {

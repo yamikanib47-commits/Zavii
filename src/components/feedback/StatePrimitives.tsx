@@ -416,19 +416,19 @@ const DEFAULT_RESTRICTION_COPY: Record<
   'pending-agent': {
     title: 'Agent approval pending',
     description:
-      'Your application is under review. Opportunity contact and offer tools unlock once approved.',
+      'Your application is under review. Viewing open requests and sending offers unlock once approved.',
     tone: 'amber',
   },
   'zero-credits': {
     title: 'No connection credits left',
     description:
-      'You can still browse and send offers, but accepting a buyer or seller connection requires 1 credit.',
+      'You can still browse and send offers, but unlocking a new buyer or seller contact takes 1 credit.',
     tone: 'amber',
   },
   'inactive-membership': {
-    title: 'Membership inactive or expired',
+    title: 'Your plan has expired',
     description:
-      'Renew or activate a ZAVII plan to restore your daily connection allowance.',
+      'Renew or pick a ZAVII plan to restore your daily connection allowance.',
     tone: 'amber',
   },
 };

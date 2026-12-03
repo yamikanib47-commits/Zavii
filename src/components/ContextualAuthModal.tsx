@@ -89,13 +89,13 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
         return {
           title: 'Approved agent access required',
           subtitle:
-            'Active buyer & seller opportunities are restricted to verified, approved ZAVII agents to protect user privacy.',
+            'Only verified, approved ZAVII agents can view active buyer and seller requests.',
         };
       case 'login':
         return {
-          title: 'Log in to ZAVII',
+          title: 'Sign in to ZAVII',
           subtitle:
-            'Enter your verified +260 phone number to access your requests, offers, connections, or agent workspace.',
+            'Enter your +260 phone number to open your requests, offers, connections, or agent dashboard.',
         };
     }
   };
@@ -190,7 +190,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                   Your agent application is pending approval
                 </div>
                 <p className="text-[11.5px] text-[#4C5B63]">
-                  {pendingAgentSession.businessName} is currently under review. Restricted opportunities unlock once approved.
+                  {pendingAgentSession.businessName} is currently under review. Active requests unlock once you&apos;re approved.
                 </p>
                 <button
                   type="button"
@@ -361,7 +361,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
             <div className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#6E758A]">
               Returning user quick sign-in
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -377,9 +377,28 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                     profileCompleted: false,
                   })
                 }
-                className="px-2.5 py-2 rounded-[10px] border border-[#DCE0EE] hover:border-[#0F1633] text-[11px] font-medium text-[#0F1633] text-center cursor-pointer"
+                className="px-2.5 py-2 rounded-[10px] border border-[#DCE0EE] hover:border-[#0F1633] text-[11.5px] font-medium text-[#0F1633] text-center cursor-pointer"
               >
-                Buyer / Seller
+                Buyer
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onAuthenticated({
+                    isAuthenticated: true,
+                    role: 'seller',
+                    fullName: 'Chanda Mwansa',
+                    phone: '+260 97 123 4567',
+                    city: 'Lusaka',
+                    preferredContact: 'WhatsApp',
+                    agentStatus: 'none',
+                    accountStatus: 'active',
+                    profileCompleted: false,
+                  })
+                }
+                className="px-2.5 py-2 rounded-[10px] border border-[#DCE0EE] hover:border-[#0F1633] text-[11.5px] font-medium text-[#0F1633] text-center cursor-pointer"
+              >
+                Seller
               </button>
               <button
                 type="button"
@@ -387,7 +406,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                   onClose();
                   onViewPendingStatus();
                 }}
-                className="px-2.5 py-2 rounded-[10px] border border-[#DCE0EE] hover:border-[#0F1633] text-[11px] font-medium text-[#0F1633] text-center cursor-pointer"
+                className="px-2.5 py-2 rounded-[10px] border border-[#DCE0EE] hover:border-[#0F1633] text-[11.5px] font-medium text-[#0F1633] text-center cursor-pointer"
               >
                 Pending Agent
               </button>
@@ -408,7 +427,7 @@ export const ContextualAuthModal: React.FC<ContextualAuthModalProps> = ({
                     profileCompleted: true,
                   })
                 }
-                className="px-2.5 py-2 rounded-[10px] bg-[#0F1633] text-white text-[11px] font-medium text-center inline-flex items-center justify-center gap-1 cursor-pointer"
+                className="px-2.5 py-2 rounded-[10px] bg-[#0F1633] text-white text-[11.5px] font-medium text-center inline-flex items-center justify-center gap-1 cursor-pointer"
               >
                 <ShieldCheck className="w-3 h-3 text-[#66F7C2]" />
                 Approved Agent

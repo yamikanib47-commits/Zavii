@@ -130,7 +130,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
       },
       {
         id: 'att-flagged-opps',
-        label: 'Flagged opportunities',
+        label: 'Flagged requests',
         count: flaggedOpportunities,
         detail: 'Listings pending ownership or document check',
         tone: flaggedOpportunities > 0 ? 'danger' : 'clear',
@@ -222,7 +222,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
             onClick={() => onNavigate('users')}
           />
           <MetricCard
-            label="Active Opportunities"
+            label="Active Requests"
             value={stats.activeOpps.toLocaleString()}
             changeLabel="+8.9%"
             positive
@@ -360,7 +360,7 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
             <div className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-xl bg-[#F3F5F8] border border-[#E7EAF2] w-full sm:w-auto">
               {(
                 [
-                  { id: 'opportunities', label: 'Opportunities' },
+                  { id: 'opportunities', label: 'Requests' },
                   { id: 'offers', label: 'Offers' },
                   { id: 'connections', label: 'Connections' },
                 ] as const
@@ -494,7 +494,9 @@ export const AdminOverviewView: React.FC<AdminOverviewViewProps> = ({
               onClick={() => onNavigate(marketplaceTab)}
               className="text-[12.5px] font-semibold text-[#0E7A50] hover:text-[#0F1633] inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>View all {marketplaceTab}</span>
+              <span>
+                View all {marketplaceTab === 'opportunities' ? 'requests' : marketplaceTab}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

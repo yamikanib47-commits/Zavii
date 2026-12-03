@@ -76,7 +76,7 @@ export const EditSearchModal: React.FC<EditSearchModalProps> = ({
   };
 
   return (
-    <ModalShell title="Filter opportunities" onClose={onClose}>
+    <ModalShell title="Filter requests" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-[12px] font-medium text-[#0F1633] mb-1.5">
@@ -205,14 +205,14 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
     const fee = proposedFee.trim() || opportunity.feeDisplay;
     requestConfirmation({
       kind: 'submit-offer',
-      title: 'Submit your offer?',
-      description: `You're about to send an offer for this ${opportunity.title} request.`,
+      title: isSeller ? 'Send this offer?' : 'Put forward this car?',
+      description: `You're about to send an offer for ${opportunity.title}.`,
       details: [
-        { label: 'Proposed vehicle / plan', value: note },
-        { label: 'Commission', value: fee, highlight: true },
+        { label: isSeller ? 'Selling plan' : 'Proposed car', value: note },
+        { label: 'Your fee', value: fee, highlight: true },
         { label: 'Location', value: opportunity.location },
       ],
-      primaryLabel: 'Confirm & Submit',
+      primaryLabel: 'Confirm & Send',
       secondaryLabel: 'Go Back',
       onConfirm: async () => {
         await new Promise((r) => setTimeout(r, 300));
@@ -222,12 +222,12 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
           status: 'success',
           success: {
             kind: 'submit-offer',
-            title: 'Offer submitted successfully!',
+            title: 'Offer sent!',
             heroValue: opportunity.budgetDisplay,
             subtitle: 'Your offer has been sent to the requester.',
             summaryLabel: 'Vehicle request',
             summaryTitle: opportunity.title,
-            summarySubtitle: `${opportunity.location} · ${fee} commission`,
+            summarySubtitle: `${opportunity.location} · ${fee} fee`,
             primaryLabel: 'Done',
             onPrimary: closeAll,
           },
@@ -250,7 +250,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
             <div className="text-[11.5px] text-[#0F1633]">{opportunity.yearLabel}</div>
           </div>
           <div className="text-right">
-            <div className="text-[11px] text-[#6E758A]">Proposed commission</div>
+            <div className="text-[11px] text-[#6E758A]">Your fee</div>
             <div className="text-[22px] font-semibold text-[#0F1633] tabular-nums">
               {opportunity.feeDisplay}
             </div>
@@ -307,7 +307,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
             </button>
             <div className="flex-1 py-3 px-5 rounded-full bg-[#66F7C2] text-[#0F1633] text-[13px] font-semibold flex items-center justify-center gap-2">
               <CheckCircle2 className="w-4 h-4" />
-              Offer submitted
+              Offer sent
             </div>
           </div>
         ) : (
@@ -334,7 +334,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
 
             <div>
               <label className="block text-[12px] font-medium text-[#0F1633] mb-1">
-                Proposed commission / fee
+                Your fee / commission
               </label>
               <input
                 type="text"
@@ -363,7 +363,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
                 type="submit"
                 className="flex-1 py-3 px-5 rounded-full bg-[#0F1633] text-white text-[13px] font-semibold hover:bg-[#1B254F] transition-colors cursor-pointer"
               >
-                Submit offer
+                {isSeller ? 'Send offer' : 'Put forward a car'}
               </button>
             </div>
           </form>
@@ -540,25 +540,25 @@ export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         <div>
           <span className="font-semibold block">1. Browse buyer &amp; seller requests</span>
           <span className="text-[#6E758A]">
-            Discover verified demand across Lusaka, Kitwe, Ndola, Kabwe, and Livingstone.
+            See real buyers and sellers across Lusaka, Kitwe, Ndola, Kabwe, and Livingstone.
           </span>
         </div>
       </div>
       <div className="flex items-start gap-3">
         <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#0F1633]" />
         <div>
-          <span className="font-semibold block">2. Submit an offer &amp; agree terms</span>
+          <span className="font-semibold block">2. Put forward a car &amp; agree your fee</span>
           <span className="text-[#6E758A]">
-            Propose a qualifying vehicle or selling plan with clear commission terms.
+            Send a matching car or selling plan with a clear fee upfront.
           </span>
         </div>
       </div>
       <div className="flex items-start gap-3">
         <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-[#0F1633]" />
         <div>
-          <span className="font-semibold block">3. Connect &amp; track progress</span>
+          <span className="font-semibold block">3. Get introduced &amp; track the deal</span>
           <span className="text-[#6E758A]">
-            Once accepted, coordinate directly via WhatsApp or call and update milestones.
+            Once accepted, their phone number unlocks so you can chat on WhatsApp and mark each step done.
           </span>
         </div>
       </div>
