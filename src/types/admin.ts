@@ -8,6 +8,7 @@ export type AdminSectionId =
   | 'memberships'
   | 'commissions'
   | 'reports'
+  | 'content'
   | 'settings'
   | 'account';
 

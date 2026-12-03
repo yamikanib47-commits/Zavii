@@ -90,7 +90,9 @@ import {
   getActiveFilterChips,
 } from './utils/opportunityFilters';
 import { LegalProvider } from './context/LegalContext';
+import { PublicContentProvider } from './context/PublicContentContext';
 import { AdminDashboard } from './components/admin/AdminDashboard';
+import { AdminSectionId } from './types/admin';
 import {
   NotificationCentre,
   UnavailableDestinationNotice,
@@ -133,15 +135,17 @@ export default function App() {
 
   return (
     <LegalProvider session={session} onLogout={handleLogout}>
-      <ZaviiWorkspace
-        session={session}
-        setSession={setSession}
-        signedInContact={signedInContact}
-        setSignedInContact={setSignedInContact}
-        view={view}
-        setView={setView}
-        onLogout={handleLogout}
-      />
+      <PublicContentProvider>
+        <ZaviiWorkspace
+          session={session}
+          setSession={setSession}
+          signedInContact={signedInContact}
+          setSignedInContact={setSignedInContact}
+          view={view}
+          setView={setView}
+          onLogout={handleLogout}
+        />
+      </PublicContentProvider>
     </LegalProvider>
   );
 }
@@ -190,6 +194,8 @@ function ZaviiWorkspace({
   const [launchMode, setLaunchMode] = useState<LaunchMode>(() =>
     resolveInitialLaunchMode()
   );
+  const [adminInitialSection, setAdminInitialSection] =
+    useState<AdminSectionId>('dashboard');
   const [pendingAgentSession, setPendingAgentSession] = useState<AuthSession | null>(null);
   const [agentApplyStartStep, setAgentApplyStartStep] = useState<number>(1);
 
@@ -500,7 +506,7 @@ function ZaviiWorkspace({
   };
 
   const handleBuyerRequestComplete = (draft: BuyerRequestDraft) => {
-    const phone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
+    const phone = `+260 ${draft.phoneDigits.trim() || '97 555 0101'}`;
     const reqId = `creq-${Date.now()}`;
     const refCode = `REQ-LSK-${Math.floor(2100 + Math.random() * 899)}`;
     const parsedDays = Number(draft.timeframeDays.replace(/[^0-9]/g, '')) || 7;
@@ -550,7 +556,7 @@ function ZaviiWorkspace({
       direction: 'buyer',
       status: 'New',
       awaitingActionFrom: 'requester',
-      agentPhone: '+260 97 123 4567',
+      agentPhone: '+260 97 555 0101',
       negotiationHistory: [],
     };
 
@@ -573,7 +579,7 @@ function ZaviiWorkspace({
   };
 
   const handleSellerRequestComplete = (draft: SellerRequestDraft) => {
-    const phone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
+    const phone = `+260 ${draft.phoneDigits.trim() || '97 555 0101'}`;
     const reqId = `creq-${Date.now()}`;
     const refCode = `REQ-LSK-${Math.floor(2100 + Math.random() * 899)}`;
     const reqTitle = `${draft.year} ${draft.makeModel} — Sell request`;
@@ -623,7 +629,7 @@ function ZaviiWorkspace({
       direction: 'seller',
       status: 'New',
       awaitingActionFrom: 'requester',
-      agentPhone: '+260 96 410 8820',
+      agentPhone: '+260 96 555 0102',
       negotiationHistory: [],
     };
 
@@ -1180,7 +1186,7 @@ function ZaviiWorkspace({
       commissionPayer: opportunity.direction === 'seller' ? 'Seller' : 'Buyer',
       message,
       requesterName: opportunity.requesterName || 'Verified Member',
-      requesterPhone: opportunity.requesterPhone || '+260 97 742 8190',
+      requesterPhone: opportunity.requesterPhone || '+260 97 555 0148',
       status: 'Pending',
       awaitingActionFrom: 'requester',
       submittedAt: 'Just now',
@@ -1321,7 +1327,7 @@ function ZaviiWorkspace({
       direction: offer.direction,
       partyName: offer.requesterName || 'Verified Member',
       partyMemberSince: 'Member since 2025',
-      phone: offer.requesterPhone || '+260 97 742 8190',
+      phone: offer.requesterPhone || '+260 97 555 0148',
       location: offer.location,
       agreedPrice: offer.proposedPrice,
       agreedFee: offer.proposedFee,
@@ -1820,7 +1826,18 @@ function ZaviiWorkspace({
     return (
       <>
         <AdminDashboard
-          onExitAdmin={() => setView('guest-home')}
+          launchMode={launchMode}
+          onChangeLaunchMode={setLaunchMode}
+          opportunities={opportunities}
+          initialSection={adminInitialSection}
+          onPreviewLanding={() => {
+            setAdminInitialSection('content');
+            setView('guest-home');
+          }}
+          onExitAdmin={() => {
+            setAdminInitialSection('dashboard');
+            setView('guest-home');
+          }}
           onOpenHelp={handleOpenContextualHelp}
         />
         {sharedModals}
@@ -2255,6 +2272,7 @@ function ZaviiWorkspace({
             setView('browse-opportunities');
           }}
           onOpenLogin={() => setAuthPrompt({ reason: 'login' })}
+          onOpenAdmin={() => setView('admin-dashboard')}
         />
         {sharedModals}
       </>

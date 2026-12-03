@@ -61,7 +61,7 @@ export const createInitialProfileState = (session: AuthSession): ProfileStateDat
   },
   // Verification statuses
   idVerificationStatus: session.role === 'agent' ? 'Verified' : 'Not started',
-  idDocumentLabel: session.role === 'agent' ? 'NRC 214890/10/1 · Verified' : '',
+  idDocumentLabel: session.role === 'agent' ? 'NRC-DEMO-101 · Verified' : '',
   businessVerificationStatus:
     session.role === 'agent' ? 'Action required' : 'Not started',
   businessDocumentLabel:

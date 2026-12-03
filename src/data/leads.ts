@@ -146,7 +146,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 4,
     requesterName: 'Chanda M.',
     memberSince: 'Member since Aug 2025',
-    requesterPhone: '+260 97 318 4420',
+    requesterPhone: '+260 97 555 0101',
     negotiableCommission: true,
     note: 'Cash buyer in Lusaka looking for a clean 250G or S Package with duty paid and original registration book.',
     specs: {
@@ -183,7 +183,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 1,
     requesterName: 'Mwamba C.',
     memberSince: 'Member since Oct 2025',
-    requesterPhone: '+260 97 742 8190',
+    requesterPhone: '+260 97 555 0102',
     negotiableCommission: true,
     note: 'Buyer ready to view in Lusaka. Prefers Elegance or Premium trim, clean interior, and verified ZRA clearance.',
     specs: {
@@ -220,7 +220,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 2,
     requesterName: 'Bwalya K.',
     memberSince: 'Member since Nov 2025',
-    requesterPhone: '+260 96 514 2290',
+    requesterPhone: '+260 96 555 0103',
     negotiableCommission: false,
     note: 'Owner looking for an agent to bring qualified cash buyers. Viewings by appointment in Woodlands.',
     specs: {
@@ -257,7 +257,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 3,
     requesterName: 'Mutinta S.',
     memberSince: 'Member since Jan 2026',
-    requesterPhone: '+260 95 409 7711',
+    requesterPhone: '+260 95 555 0104',
     negotiableCommission: true,
     note: 'First-time buyer seeking a clean Skyactiv petrol Demio with valid fitness and road tax.',
     specs: {
@@ -294,7 +294,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 1,
     requesterName: 'Mulenga B.',
     memberSince: 'Member since Sep 2025',
-    requesterPhone: '+260 96 883 1140',
+    requesterPhone: '+260 96 555 0105',
     negotiableCommission: true,
     note: 'Corporate buyer seeking a 4x4 double cab GD-6 with full service records.',
     specs: {
@@ -331,7 +331,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 1,
     requesterName: 'Lubinda N.',
     memberSince: 'Member since Dec 2025',
-    requesterPhone: '+260 97 220 9812',
+    requesterPhone: '+260 97 555 0106',
     negotiableCommission: false,
     note: 'Owner relocating and seeking an agent to manage viewings and close a sale.',
     specs: {
@@ -368,7 +368,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 2,
     requesterName: 'Phiri D.',
     memberSince: 'Member since Nov 2025',
-    requesterPhone: '+260 97 903 5521',
+    requesterPhone: '+260 97 555 0107',
     negotiableCommission: true,
     note: 'Buyer looking for an economical 1.5L Toyota Axio, clean engine and no accident history.',
     specs: {
@@ -407,7 +407,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 1,
     requesterName: 'Siampondo T.',
     memberSince: 'Member since Feb 2026',
-    requesterPhone: '+260 96 610 4922',
+    requesterPhone: '+260 96 555 0108',
     negotiableCommission: true,
     note: 'Well-kept EV with home charger included. Owner wants an agent to source a local buyer.',
     specs: {
@@ -444,7 +444,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 1,
     requesterName: 'Tembo L.',
     memberSince: 'Member since Jan 2026',
-    requesterPhone: '+260 97 412 6601',
+    requesterPhone: '+260 97 555 0109',
     negotiableCommission: true,
     note: 'Family buyer looking for a clean station wagon with spacious boot, preferably hybrid or 1.5L petrol.',
     specs: {
@@ -481,7 +481,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 2,
     requesterName: 'Zimba P.',
     memberSince: 'Member since Oct 2025',
-    requesterPhone: '+260 96 710 3319',
+    requesterPhone: '+260 96 555 0110',
     negotiableCommission: false,
     note: 'AWD Eyesight edition in Ibex Hill. Owner invites verified agents with cash or pre-approved buyers.',
     specs: {
@@ -520,7 +520,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 0,
     requesterName: 'Kabwe M.',
     memberSince: 'Member since Dec 2025',
-    requesterPhone: '+260 97 801 4490',
+    requesterPhone: '+260 97 555 0111',
     negotiableCommission: true,
     note: 'Transport operator sourcing a clean diesel 14-seater or cargo Hiace with duty cleared.',
     specs: {
@@ -559,7 +559,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 1,
     requesterName: 'Ndlovu R.',
     memberSince: 'Member since Jan 2026',
-    requesterPhone: '+260 97 654 2210',
+    requesterPhone: '+260 97 555 0112',
     negotiableCommission: true,
     note: 'Executive buyer looking for an AMG Line C200 with full service records and low mileage.',
     specs: {
@@ -598,7 +598,7 @@ export const INITIAL_OPPORTUNITIES: OpportunityRequest[] = [
     offersCount: 2,
     requesterName: 'Zulu P.',
     memberSince: 'Member since Nov 2025',
-    requesterPhone: '+260 97 302 8810',
+    requesterPhone: '+260 97 555 0113',
     negotiableCommission: false,
     note: 'Closed request after buyer sourced a vehicle locally.',
     specs: {
@@ -626,7 +626,7 @@ export const INITIAL_OFFERS: AgentOffer[] = [
     commissionPayer: 'Buyer',
     message: 'Clean 250G in Kabulonga with original registration book ready.',
     requesterName: 'Chanda M.',
-    requesterPhone: '+260 97 318 4420',
+    requesterPhone: '+260 97 555 0101',
     status: 'Pending',
     awaitingActionFrom: 'requester',
     submittedAt: '2h ago',
@@ -647,7 +647,7 @@ export const INITIAL_OFFERS: AgentOffer[] = [
     commissionPayer: 'Buyer',
     message: 'Buyer asked if K226,000 with K5,500 commission works for immediate viewing in Roma.',
     requesterName: 'Mwamba C.',
-    requesterPhone: '+260 97 742 8190',
+    requesterPhone: '+260 97 555 0102',
     status: 'Counteroffer Received',
     awaitingActionFrom: 'agent',
     submittedAt: '45 mins ago',
@@ -693,7 +693,7 @@ export const INITIAL_OFFERS: AgentOffer[] = [
     commissionPayer: 'Shared / As agreed',
     message: 'Revised price down by K8,000 with seller sharing commission.',
     requesterName: 'Mulenga B.',
-    requesterPhone: '+260 96 883 1140',
+    requesterPhone: '+260 96 555 0105',
     status: 'Counteroffer Sent',
     awaitingActionFrom: 'requester',
     submittedAt: '3h ago',
@@ -751,7 +751,7 @@ export const INITIAL_OFFERS: AgentOffer[] = [
     commissionPayer: 'Buyer',
     message: 'Accepted terms for Highridge viewing.',
     requesterName: 'Phiri D.',
-    requesterPhone: '+260 97 903 5521',
+    requesterPhone: '+260 97 555 0107',
     status: 'Accepted',
     submittedAt: '1 day ago',
     negotiationHistory: [
@@ -853,7 +853,7 @@ export const INITIAL_CONNECTIONS: AgentConnection[] = [
     direction: 'buyer',
     partyName: 'Phiri D.',
     partyMemberSince: 'Member since Nov 2025',
-    phone: '+260 97 903 5521',
+    phone: '+260 97 555 0107',
     location: 'Highridge, Kabwe',
     agreedPrice: 'K110,000',
     agreedFee: 'K3,500',
@@ -873,7 +873,7 @@ export const INITIAL_CONSUMER_CONNECTIONS: AgentConnection[] = [
     direction: 'buyer',
     partyName: 'Lusaka Verified Motors',
     partyMemberSince: 'Verified dealer since Aug 2025',
-    phone: '+260 97 555 2040',
+    phone: '+260 97 555 0114',
     location: 'Roma, Lusaka',
     agreedPrice: 'K124,000',
     agreedFee: 'K3,500',
@@ -928,7 +928,7 @@ export const PUBLIC_EXAMPLE_OFFERS: ConsumerOffer[] = [
     isExample: true,
     direction: 'seller',
     status: 'New',
-    agentPhone: '+260 96 410 8820',
+    agentPhone: '+260 96 555 0115',
   },
 ];
 
@@ -1082,7 +1082,7 @@ export const INITIAL_CONSUMER_OFFERS: ConsumerOffer[] = [
     direction: 'buyer',
     status: 'New',
     awaitingActionFrom: 'requester',
-    agentPhone: '+260 97 123 4567',
+    agentPhone: '+260 97 555 0116',
     negotiationHistory: [],
   },
   {
@@ -1106,7 +1106,7 @@ export const INITIAL_CONSUMER_OFFERS: ConsumerOffer[] = [
     direction: 'buyer',
     status: 'Counteroffer Received',
     awaitingActionFrom: 'requester',
-    agentPhone: '+260 96 812 3309',
+    agentPhone: '+260 96 555 0117',
     negotiationHistory: [
       {
         id: 'neg-c2-1',
@@ -1166,7 +1166,7 @@ export const INITIAL_CONSUMER_OFFERS: ConsumerOffer[] = [
     direction: 'buyer',
     status: 'Counteroffer Sent',
     awaitingActionFrom: 'agent',
-    agentPhone: '+260 97 440 1982',
+    agentPhone: '+260 97 555 0118',
     negotiationHistory: [
       {
         id: 'neg-c3-1',
@@ -1213,7 +1213,7 @@ export const INITIAL_CONSUMER_OFFERS: ConsumerOffer[] = [
     sourcingMethod: 'I already have a matching vehicle',
     direction: 'buyer',
     status: 'Accepted',
-    agentPhone: '+260 97 555 2040',
+    agentPhone: '+260 97 555 0114',
     negotiationHistory: [
       {
         id: 'neg-c4-1',
@@ -1258,7 +1258,7 @@ export const INITIAL_CONSUMER_OFFERS: ConsumerOffer[] = [
     submittedAt: '2 days ago',
     direction: 'buyer',
     status: 'Declined',
-    agentPhone: '+260 95 219 0041',
+    agentPhone: '+260 95 555 0119',
     negotiationHistory: [
       {
         id: 'neg-c5-1',
@@ -1291,7 +1291,7 @@ export const INITIAL_CONSUMER_OFFERS: ConsumerOffer[] = [
     submittedAt: '3 days ago',
     direction: 'buyer',
     status: 'Withdrawn',
-    agentPhone: '+260 96 710 5542',
+    agentPhone: '+260 96 555 0120',
     negotiationHistory: [
       {
         id: 'neg-c6-1',

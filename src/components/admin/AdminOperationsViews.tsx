@@ -1518,14 +1518,14 @@ export const AdminAccountView: React.FC<{
       <div className="bg-white rounded-[18px] border border-[#E7EAF2] p-6 space-y-4">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-full bg-[#0F1633] text-[#66F7C2] flex items-center justify-center text-[18px] font-bold shrink-0">
-            YB
+            ZO
           </div>
           <div>
             <div className="text-[17px] font-bold text-[#0F1633]">
-              Yamikani Banda
+              Zavii Ops (Demo)
             </div>
             <div className="text-[13px] text-[#5C647A]">
-              Platform Administrator · Lusaka Operations Desk
+              Platform Administrator · Lusaka Operations Desk (Phase 1 Prototype)
             </div>
           </div>
         </div>
@@ -1533,7 +1533,7 @@ export const AdminAccountView: React.FC<{
         <dl className="rounded-xl bg-[#F3F5F8] border border-[#E7EAF2] p-4 space-y-2.5 text-[13px]">
           <div className="flex justify-between gap-3">
             <dt className="text-[#6E758A]">Admin Email</dt>
-            <dd className="font-semibold text-[#0F1633]">yamikanib47@gmail.com</dd>
+            <dd className="font-semibold text-[#0F1633]">ops-demo@example.zm</dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-[#6E758A]">Role Scope</dt>

@@ -46,12 +46,12 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   const [phoneDigits, setPhoneDigits] = useState(
     existingPendingSession?.phone
       ? existingPendingSession.phone.replace(/^\+260\s*/, '')
-      : '97 123 4567'
+      : '97 555 0101'
   );
   const [email, setEmail] = useState(
     existingPendingSession?.email || 'chanda@example.com'
   );
-  const [password, setPassword] = useState('zavii2026');
+  const [password, setPassword] = useState('DemoPass#1');
   const [showPassword, setShowPassword] = useState(false);
   // Mandatory registration consent checkboxes MUST start un-preselected
   const [agreedTerms, setAgreedTerms] = useState(false);
@@ -98,7 +98,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   );
 
   // Step 5: Verification
-  const [nrcNumber, setNrcNumber] = useState('214890/10/1');
+  const [nrcNumber, setNrcNumber] = useState('NRC-DEMO-101');
   const [idUploaded, setIdUploaded] = useState(true);
   const [tradingCertUploaded, setTradingCertUploaded] = useState(false);
 
@@ -106,7 +106,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   const [agentAccuracyCheck, setAgentAccuracyCheck] = useState(false);
   const [agentGuidelinesCheck, setAgentGuidelinesCheck] = useState(false);
 
-  const formattedPhone = `+260 ${phoneDigits.trim() || '97 123 4567'}`;
+  const formattedPhone = `+260 ${phoneDigits.trim() || '97 555 0101'}`;
 
   const handleOtpChange = (index: number, val: string) => {
     const clean = val.replace(/\D/g, '').slice(-1);

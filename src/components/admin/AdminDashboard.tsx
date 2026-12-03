@@ -4,6 +4,7 @@ import {
   Bell,
   Car,
   CreditCard,
+  FileEdit,
   FileText,
   HelpCircle,
   LayoutDashboard,
@@ -77,7 +78,17 @@ import {
   WalletPaymentsView,
 } from './AdminOperationsViews';
 
+import { AdminContentView } from './AdminContentViews';
+import { LaunchMode } from '../../config/launchConfig';
+import { OpportunityRequest } from '../../types/leads';
+import { usePublicContent } from '../../context/PublicContentContext';
+
 interface AdminDashboardProps {
+  launchMode: LaunchMode;
+  onChangeLaunchMode: (mode: LaunchMode) => void;
+  opportunities: OpportunityRequest[];
+  initialSection?: AdminSectionId;
+  onPreviewLanding: () => void;
   onExitAdmin: () => void;
   onOpenHelp?: () => void;
 }
@@ -102,15 +113,22 @@ const SECTION_LABELS: Record<AdminSectionId, string> = {
   memberships: 'Memberships',
   commissions: 'Commission Management',
   reports: 'Reported Issues',
+  content: 'Content & Pages',
   settings: 'Platform Settings',
   account: 'Account Settings',
 };
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  launchMode,
+  onChangeLaunchMode,
+  opportunities: marketplaceOpportunities,
+  initialSection = 'dashboard',
+  onPreviewLanding,
   onExitAdmin,
   onOpenHelp,
 }) => {
-  const [section, setSection] = useState<AdminSectionId>('dashboard');
+  const { hasUnpublishedChanges, syncPublishedAnnouncement } = usePublicContent();
+  const [section, setSection] = useState<AdminSectionId>(initialSection);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [dateRange, setDateRange] = useState<DateRangePreset>('30d');
@@ -265,6 +283,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           label: 'Reported Issues',
           icon: ShieldAlert,
           badgeCount: openReportsCount || undefined,
+        },
+        {
+          id: 'content',
+          label: 'Content & Pages',
+          icon: FileEdit,
         },
         { id: 'settings', label: 'Platform Settings', icon: Settings },
       ],
@@ -432,6 +455,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleSaveSettings = (next: AdminPlatformSettings) => {
     setSettings(next);
+    syncPublishedAnnouncement({
+      enabled: next.announcementEnabled,
+      title: next.announcementTitle,
+      message: next.announcementMessage,
+      audience: next.announcementAudience,
+    });
     pushToast('Platform settings saved.');
   };
 
@@ -545,14 +574,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {!collapsed && (
           <div className="px-2.5 py-2 flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-[#66F7C2] text-[#0F1633] text-[12px] font-bold flex items-center justify-center shrink-0">
-              YB
+              ZO
             </div>
             <div className="min-w-0">
               <div className="text-[12.5px] font-semibold text-white truncate">
-                Yamikani Banda
+                Zavii Ops (Demo)
               </div>
               <div className="text-[11px] text-white/55 truncate">
-                Platform Admin
+                Platform Admin · Phase 1
               </div>
             </div>
           </div>
@@ -782,6 +811,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               reports={reports}
               onUpdateReport={handleUpdateReport}
               onRequestConfirm={setConfirmState}
+            />
+          )}
+
+          {section === 'content' && (
+            <AdminContentView
+              launchMode={launchMode}
+              onChangeLaunchMode={(mode) => {
+                onChangeLaunchMode(mode);
+                pushToast(`Launch mode switched to ${mode === 'waitlist' ? 'Waitlist' : 'Live'}.`);
+              }}
+              opportunities={marketplaceOpportunities}
+              onPreviewLanding={onPreviewLanding}
+              onPublished={(ann) => {
+                setSettings((prev) => ({
+                  ...prev,
+                  announcementEnabled: ann.enabled,
+                  announcementTitle: ann.title,
+                  announcementMessage: ann.message,
+                  announcementAudience: ann.audience,
+                }));
+                pushToast('Public site content published.');
+                appendActivity(
+                  'Public content published',
+                  hasUnpublishedChanges
+                    ? 'Draft copy & SEO updates pushed live'
+                    : 'Public content republished',
+                  'Published',
+                  'mint',
+                  'content'
+                );
+              }}
+              onDiscarded={() => pushToast('Unpublished draft discarded.')}
             />
           )}
 

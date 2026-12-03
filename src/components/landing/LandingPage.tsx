@@ -24,6 +24,8 @@ import { LANDING_IMAGES } from './landingAssets';
 import { LaunchMode } from '../../config/launchConfig';
 import { OpportunityRequest } from '../../types/leads';
 import { useLegal } from '../../context/LegalContext';
+import { usePublicContent } from '../../context/PublicContentContext';
+import { PublicFooterLink } from '../../types/publicContent';
 
 interface LandingPageProps {
   launchMode: LaunchMode;
@@ -85,68 +87,6 @@ const gridCardVariants: Variants = {
     },
   },
 };
-
-const WAITLIST_PREVIEWS: Array<{
-  id: string;
-  title: string;
-  badgeText: string;
-  leftPrimary: string;
-  leftLabel: string;
-  leftSecondary: string;
-  centerValue: string;
-  centerLabel: string;
-  rightPrimary: string;
-  rightLabel: string;
-  rightSecondary: string;
-  footerBold: string;
-  footerMuted: string;
-}> = [
-  {
-    id: 'preview-harrier',
-    title: 'Toyota Harrier Wanted',
-    badgeText: 'K6,500 commission',
-    leftPrimary: 'K235,000',
-    leftLabel: "Buyer's budget",
-    leftSecondary: '2015 or newer',
-    centerValue: '7 days',
-    centerLabel: 'To source',
-    rightPrimary: 'K6,500',
-    rightLabel: 'Commission',
-    rightSecondary: 'On completion',
-    footerBold: 'Lusaka',
-    footerMuted: 'Cars wanted',
-  },
-  {
-    id: 'preview-mark-x',
-    title: 'Toyota Mark X Wanted',
-    badgeText: 'K4,500 commission',
-    leftPrimary: 'K145,000',
-    leftLabel: "Buyer's budget",
-    leftSecondary: '2014 or newer',
-    centerValue: '5 days',
-    centerLabel: 'To source',
-    rightPrimary: 'K4,500',
-    rightLabel: 'Commission',
-    rightSecondary: 'On completion',
-    footerBold: 'Lusaka',
-    footerMuted: 'Cars wanted',
-  },
-  {
-    id: 'preview-demio',
-    title: 'Mazda Demio Wanted',
-    badgeText: 'K2,800 commission',
-    leftPrimary: 'K88,000',
-    leftLabel: "Buyer's budget",
-    leftSecondary: '2015 or newer',
-    centerValue: '5 days',
-    centerLabel: 'To source',
-    rightPrimary: 'K2,800',
-    rightLabel: 'Commission',
-    rightSecondary: 'On completion',
-    footerBold: 'Lusaka',
-    footerMuted: 'Cars wanted',
-  },
-];
 
 const MARKET_STORY_CARDS = [
   {
@@ -214,24 +154,7 @@ const MARKET_STORY_CARDS = [
   },
 ];
 
-const FAQ_ITEMS = [
-  {
-    q: 'What is Zavii and is it a car dealership?',
-    a: 'Zavii is not a dealership or classifieds board. It is a vehicle connection platform in Zambia where buyers post cars wanted, sellers put vehicles forward for sale, and dealers or independent agents match them and earn an agreed commission.',
-  },
-  {
-    q: 'How do dealers and independent agents earn commission?',
-    a: 'Every buyer or seller request displays an indicative commission. When you put forward a matching vehicle or buyer, both sides review and agree on the commission before connecting and completing the sale.',
-  },
-  {
-    q: 'Can I browse active vehicle requests before creating an account?',
-    a: 'Yes. In live mode, anyone can explore active cars wanted and vehicles for sale across Lusaka, Kitwe, Ndola, and other Zambian cities. You only sign in when you are ready to post a request or submit an offer.',
-  },
-  {
-    q: 'How are buyers, sellers, and agents connected?',
-    a: 'Once an offer is accepted, Zavii shares contact details between the two parties so you can inspect the vehicle, verify documents, and complete payment directly.',
-  },
-];
+const FAQ_FALLBACK_OPEN = 0;
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   launchMode,
@@ -250,10 +173,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [waitlistFocusTick, setWaitlistFocusTick] = useState(0);
   const [heroQuickInput, setHeroQuickInput] = useState('');
   const [prefillContact, setPrefillContact] = useState('');
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(FAQ_FALLBACK_OPEN);
   const [infoModal, setInfoModal] = useState<LandingInfoModalType>(null);
   const [profilesSeparated, setProfilesSeparated] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
   const { openDocument, openLegalCentre } = useLegal();
+  const {
+    activeContent,
+    isPreviewingDraft,
+    setPreviewingDraft,
+    publishDraft,
+    discardDraft,
+  } = usePublicContent();
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -264,13 +195,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const isWaitlist = launchMode === 'waitlist';
 
+  const visibleFaqs = useMemo(
+    () => activeContent.faqs.items.filter((item) => item.visible),
+    [activeContent.faqs.items]
+  );
+
   const liveFeaturedOpportunities = useMemo(() => {
-    const preferredIds = ['req-harrier', 'req-mark-x', 'req-demio'];
+    const preferredIds = activeContent.featured.liveFeaturedIds;
     const picked = preferredIds
       .map((id) => opportunities.find((o) => o.id === id))
       .filter((o): o is OpportunityRequest => Boolean(o));
-    return picked.length >= 3 ? picked : opportunities.slice(0, 3);
-  }, [opportunities]);
+    return picked.length > 0 ? picked : opportunities.slice(0, 3);
+  }, [opportunities, activeContent.featured.liveFeaturedIds]);
 
   const scrollToSection = (sectionId: string) => {
     setMobileMenuOpen(false);
@@ -321,9 +257,88 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     else onExploreOpportunities();
   };
 
+  const handleFooterLinkAction = (kind: PublicFooterLink['kind']) => {
+    if (kind === 'scroll-stories') scrollToSection('stories');
+    else if (kind === 'scroll-faqs') scrollToSection('faqs');
+    else if (kind === 'role-buyer') handleRoleCardClick('buyer');
+    else if (kind === 'role-agent') handleRoleCardClick('agent');
+    else if (kind === 'role-seller') handleRoleCardClick('seller');
+    else if (kind === 'contact') setInfoModal({ type: 'contact' });
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F3F5F8] text-[#0F1633] flex flex-col overflow-x-clip">
+        {isPreviewingDraft && (
+          <div className="bg-[#0F1633] text-white border-b border-white/10 px-4 py-2.5 text-[12.5px]">
+            <div className="max-w-[1140px] mx-auto flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10.5px] font-bold">
+                  Draft preview
+                </span>
+                <span className="text-white/85">
+                  Viewing unpublished Content &amp; Pages edits.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    publishDraft('Zavii Ops (Demo)');
+                  }}
+                  className="h-7 px-3 rounded-full bg-[#66F7C2] text-[#0F1633] text-[11.5px] font-bold cursor-pointer"
+                >
+                  Publish Live
+                </button>
+                <button
+                  type="button"
+                  onClick={() => discardDraft()}
+                  className="h-7 px-3 rounded-full bg-white/10 hover:bg-white/15 text-white text-[11.5px] font-semibold cursor-pointer"
+                >
+                  Discard
+                </button>
+                {onOpenAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewingDraft(false);
+                      onOpenAdmin();
+                    }}
+                    className="h-7 px-3 rounded-full bg-white text-[#0F1633] text-[11.5px] font-semibold cursor-pointer"
+                  >
+                    Back to Content Editor
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeContent.announcement.enabled &&
+          activeContent.announcement.showPublicBanner &&
+          !bannerDismissed && (
+            <div className="bg-[#0F1633] text-white px-4 py-2 text-[12.5px]">
+              <div className="max-w-[1140px] mx-auto flex items-center justify-between gap-3">
+                <p className="truncate">
+                  <span className="font-semibold text-[#66F7C2]">
+                    {activeContent.announcement.title}
+                  </span>{' '}
+                  <span className="text-white/85">
+                    — {activeContent.announcement.message}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setBannerDismissed(true)}
+                  aria-label="Dismiss announcement"
+                  className="text-white/60 hover:text-white cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
         {/* ==================================================================== */}
         {/* TOP NAVIGATION (3-ZONE CONTRACT)                                     */}
         {/* ==================================================================== */}
@@ -380,7 +395,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={handlePrimaryHeaderCta}
                 className="hidden md:inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
-                {isWaitlist ? 'Join Waitlist' : 'Get Started'}
+                {isWaitlist
+                  ? activeContent.hero.waitlistCta
+                  : activeContent.hero.liveCta}
               </button>
 
               <button
@@ -438,7 +455,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     onClick={handlePrimaryHeaderCta}
                     className="w-full h-11 rounded-full bg-[#0F1633] text-white text-[14px] font-semibold cursor-pointer"
                   >
-                    {isWaitlist ? 'Join Waitlist' : 'Get Started'}
+                    {isWaitlist
+                      ? activeContent.hero.waitlistCta
+                      : activeContent.hero.liveCta}
                   </button>
                   {!isWaitlist && (
                     <button
@@ -473,7 +492,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="mx-auto max-w-[820px] text-[31px] sm:text-[50px] lg:text-[58px] font-bold tracking-[-0.03em] leading-[1.1] text-[#0F1633] text-balance"
               >
                 <span className="inline-flex flex-wrap items-center justify-center gap-x-2 sm:gap-x-2.5 gap-y-2">
-                  <span className="text-[#0E7A50]">Zavii</span>
+                  <span className="text-[#0E7A50]">
+                    {activeContent.hero.brandHighlight}
+                  </span>
                   <span
                     aria-hidden="true"
                     className="inline-flex items-center align-middle mx-0.5"
@@ -507,16 +528,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       }`}
                     />
                   </span>
-                  <span>Connects</span>
+                  <span>{activeContent.hero.titleVerb}</span>
                 </span>
-                <span className="block mt-1">Buyers, Sellers &amp; Agents</span>
+                <span className="block mt-1">
+                  {activeContent.hero.titleLine2}
+                </span>
               </motion.h1>
 
               <motion.p
                 variants={heroItemVariants}
                 className="mt-4 mx-auto max-w-[580px] text-[14.5px] sm:text-[16.5px] text-[#4C5570] leading-relaxed"
               >
-                Post the car you are looking for, put forward vehicles for sale, and connect with trusted car dealers and independent agents across Zambia.
+                {activeContent.hero.subtitle}
               </motion.p>
 
               {/* Inline Pill Input + Action Button (exact template hero CTA pattern) */}
@@ -536,8 +559,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   }
                   placeholder={
                     isWaitlist
-                      ? 'Enter your phone or email'
-                      : 'Search Toyota Harrier, Mark X, Hilux...'
+                      ? activeContent.hero.waitlistPlaceholder
+                      : activeContent.hero.livePlaceholder
                   }
                   className="flex-1 min-w-0 bg-transparent px-4 py-2 text-[13.5px] text-[#0F1633] placeholder:text-[#8E95A8] focus:outline-none"
                 />
@@ -545,7 +568,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   type="submit"
                   className="h-10 px-5 sm:px-6 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
-                  {isWaitlist ? 'Join Waitlist' : 'Get Started'}
+                  {isWaitlist
+                    ? activeContent.hero.waitlistCta
+                    : activeContent.hero.liveCta}
                 </button>
               </motion.form>
 
@@ -609,7 +634,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     id="stories-heading"
                     className="text-[28px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0F1633] text-balance"
                   >
-                    Connect faster &amp; close real deals
+                    {activeContent.stories.heading}
                   </h2>
                   <button
                     type="button"
@@ -618,13 +643,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }
                     className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#0E7A50] hover:text-[#0F1633] transition-colors cursor-pointer"
                   >
-                    <span>{isWaitlist ? 'Join Waitlist' : 'Get Started'}</span>
+                    <span>
+                      {isWaitlist
+                        ? activeContent.stories.ctaWaitlist
+                        : activeContent.stories.ctaLive}
+                    </span>
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
                 </div>
 
                 <p className="max-w-sm text-[14px] text-[#4C5570] leading-relaxed">
-                  Buyers state what they want, sellers put forward clean stock, and dealers or agents respond directly with clear commission upfront.
+                  {activeContent.stories.intro}
                 </p>
               </div>
 
@@ -800,7 +829,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     id="features-heading"
                     className="text-[28px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.12] text-[#0F1633] text-balance"
                   >
-                    Manage requests, offers &amp; deals in one place
+                    {activeContent.features.heading}
                   </h2>
                   <button
                     type="button"
@@ -809,13 +838,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }
                     className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#0E7A50] hover:text-[#0F1633] transition-colors cursor-pointer"
                   >
-                    <span>{isWaitlist ? 'Join Waitlist' : 'Explore App'}</span>
+                    <span>
+                      {isWaitlist
+                        ? activeContent.features.ctaWaitlist
+                        : activeContent.features.ctaLive}
+                    </span>
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
                 </div>
 
                 <p className="max-w-sm text-[14px] text-[#4C5570] leading-relaxed">
-                  Built for Zambia&apos;s car market—track every car wanted, compare matching offers, and confirm commissions before sharing contact details.
+                  {activeContent.features.intro}
                 </p>
               </div>
 
@@ -1137,13 +1170,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {/* Right Text + Functional CTAs */}
                 <div className="text-center lg:text-left">
                   <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#66F7C2]">
-                    Built for Mobile &amp; Desktop
+                    {activeContent.features.spotlightEyebrow}
                   </p>
                   <h2 className="mt-2 text-[28px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.14] text-balance">
-                    Find buyers and source vehicles from anywhere in Zambia.
+                    {activeContent.features.spotlightHeading}
                   </h2>
                   <p className="mt-3.5 text-[14.5px] sm:text-[15.5px] text-white/75 leading-relaxed max-w-xl mx-auto lg:mx-0">
-                    Whether you&apos;re a buyer searching for a clean SUV, a seller putting forward your car, or an independent agent sourcing on commission, Zavii works smoothly on any screen.
+                    {activeContent.features.spotlightBody}
                   </p>
 
                   <div className="mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-3">
@@ -1186,14 +1219,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div>
                   <p className="text-[12.5px] font-medium text-[#4C5570]">
                     {isWaitlist
-                      ? 'Illustrative previews · Example vehicle requests'
-                      : 'Active vehicle requests · Zambia'}
+                      ? activeContent.featured.waitlistEyebrow
+                      : activeContent.featured.liveEyebrow}
                   </p>
                   <h2
                     id="featured-opps-heading"
                     className="mt-2 text-[28px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F1633] text-balance"
                   >
-                    Someone is already looking for the car you can find.
+                    {activeContent.featured.heading}
                   </h2>
                 </div>
 
@@ -1204,7 +1237,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   }
                   className="h-11 px-6 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold inline-flex items-center gap-2 whitespace-nowrap self-start md:self-auto transition-colors cursor-pointer"
                 >
-                  Explore Requests
+                  {activeContent.featured.ctaLabel}
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1219,7 +1252,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="mt-9 grid grid-cols-1 lg:grid-cols-3 gap-5"
               >
                 {isWaitlist
-                  ? WAITLIST_PREVIEWS.map((preview) => (
+                  ? activeContent.featured.waitlistPreviews.map((preview) => (
                       <motion.div key={preview.id} layout variants={gridCardVariants}>
                         <UniformRequestCard
                           title={preview.title}
@@ -1297,16 +1330,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 >
                   <div className="max-w-xl">
                     <p className="text-[12px] font-semibold tracking-[0.06em] uppercase text-[#66F7C2]">
-                      FIND CARS. FIND BUYERS. MAKE DEALS.
+                      {activeContent.liveCta.eyebrow}
                     </p>
                     <h2
                       id="live-cta-heading"
                       className="mt-2 text-[28px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.14] text-balance"
                     >
-                      Ready to find your next buyer or vehicle?
+                      {activeContent.liveCta.heading}
                     </h2>
                     <p className="mt-3 text-[15px] text-white/75 leading-relaxed">
-                      Browse active vehicle requests without signing up, post the car you&apos;re looking for, or put a vehicle forward for sale.
+                      {activeContent.liveCta.body}
                     </p>
                   </div>
 
@@ -1316,7 +1349,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       onClick={onExploreOpportunities}
                       className="h-12 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52EBB2] text-[#0F1633] text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
                     >
-                      Browse Requests
+                      {activeContent.liveCta.primaryLabel}
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button
@@ -1324,14 +1357,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       onClick={onStartSellCar}
                       className="h-12 px-6 rounded-full bg-white/10 hover:bg-white/15 border border-white/20 text-white text-[14px] font-semibold cursor-pointer transition-colors"
                     >
-                      Put Forward a Vehicle
+                      {activeContent.liveCta.secondaryLabel}
                     </button>
                     <button
                       type="button"
                       onClick={onStartAgentApply}
                       className="h-12 px-5 rounded-full text-white/80 hover:text-white text-[13.5px] font-medium cursor-pointer"
                     >
-                      Agent Sign Up
+                      {activeContent.liveCta.tertiaryLabel}
                     </button>
                   </div>
                 </motion.div>
@@ -1354,7 +1387,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     id="faqs-heading"
                     className="text-[28px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F1633] text-balance"
                   >
-                    Frequently asked questions
+                    {activeContent.faqs.heading}
                   </h2>
                   <button
                     type="button"
@@ -1363,21 +1396,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }
                     className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#0E7A50] hover:text-[#0F1633] transition-colors cursor-pointer"
                   >
-                    <span>{isWaitlist ? 'Join Waitlist' : 'Get Started'}</span>
+                    <span>
+                      {isWaitlist
+                        ? activeContent.hero.waitlistCta
+                        : activeContent.hero.liveCta}
+                    </span>
                     <ArrowUpRight className="w-4 h-4" />
                   </button>
                 </div>
 
                 <p className="max-w-sm text-[14px] text-[#4C5570] leading-relaxed">
-                  Clear answers on how vehicle requests, agent offers, commissions, and connections work on Zavii.
+                  {activeContent.faqs.subtitle}
                 </p>
               </div>
 
               <div className="mt-9 divide-y divide-[#E7EAF2] border-t border-b border-[#E7EAF2]">
-                {FAQ_ITEMS.map((item, idx) => {
+                {visibleFaqs.map((item, idx) => {
                   const isOpen = openFaqIndex === idx;
                   return (
-                    <div key={item.q}>
+                    <div key={item.id}>
                       <button
                         type="button"
                         aria-expanded={isOpen}
@@ -1429,10 +1466,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div>
                   <ZaviiLogo size="sm" />
                   <p className="mt-3 text-[13.5px] text-[#5C647A] max-w-xs leading-relaxed">
-                    Connecting car buyers, sellers, dealers, and independent vehicle agents across Zambia.
+                    {activeContent.footer.description}
                   </p>
                   <p className="mt-3 text-[12px] font-semibold text-[#0F1633] tracking-wide">
-                    FIND CARS. FIND BUYERS. MAKE DEALS.
+                    {activeContent.footer.tagline}
                   </p>
                 </div>
 
@@ -1441,42 +1478,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Platform
                   </h3>
                   <ul className="space-y-2.5 text-[13px] text-[#5C647A]">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => scrollToSection('stories')}
-                        className="hover:text-[#0F1633] cursor-pointer"
-                      >
-                        How It Works
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleRoleCardClick('buyer')}
-                        className="hover:text-[#0F1633] cursor-pointer"
-                      >
-                        Buyers
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleRoleCardClick('agent')}
-                        className="hover:text-[#0F1633] cursor-pointer"
-                      >
-                        Dealers &amp; Agents
-                      </button>
-                    </li>
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => handleRoleCardClick('seller')}
-                        className="hover:text-[#0F1633] cursor-pointer"
-                      >
-                        Sellers
-                      </button>
-                    </li>
+                    {activeContent.footer.platformLinks
+                      .filter((l) => l.visible)
+                      .map((link) => (
+                        <li key={link.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleFooterLinkAction(link.kind)}
+                            className="hover:text-[#0F1633] cursor-pointer"
+                          >
+                            {link.label}
+                          </button>
+                        </li>
+                      ))}
+                    {activeContent.infoPages
+                      .filter((p) => p.published && p.footerColumn === 'platform')
+                      .map((page) => (
+                        <li key={page.id}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInfoModal({ type: 'page', pageId: page.id })
+                            }
+                            className="hover:text-[#0F1633] cursor-pointer"
+                          >
+                            {page.title}
+                          </button>
+                        </li>
+                      ))}
                   </ul>
                 </div>
 
@@ -1485,15 +1514,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Support &amp; Legal
                   </h3>
                   <ul className="space-y-2 text-[13px] text-[#5C647A]">
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setInfoModal('contact')}
-                        className="hover:text-[#0F1633] cursor-pointer"
-                      >
-                        Contact
-                      </button>
-                    </li>
+                    {activeContent.footer.showContactLink && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => setInfoModal({ type: 'contact' })}
+                          className="hover:text-[#0F1633] cursor-pointer"
+                        >
+                          Contact
+                        </button>
+                      </li>
+                    )}
+                    {activeContent.infoPages
+                      .filter((p) => p.published && p.footerColumn === 'support')
+                      .map((page) => (
+                        <li key={page.id}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInfoModal({ type: 'page', pageId: page.id })
+                            }
+                            className="hover:text-[#0F1633] cursor-pointer"
+                          >
+                            {page.title}
+                          </button>
+                        </li>
+                      ))}
                     <li>
                       <button
                         type="button"
@@ -1565,9 +1611,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-[12px] text-[#6E758A]">
                 <div>
-                  © {new Date().getFullYear()} Zavii · Zambia · ZMW ·{' '}
+                  © {new Date().getFullYear()}{' '}
+                  {activeContent.footer.copyrightPrefix} ·{' '}
                   <span className="text-[#8E95A8]">
-                    Draft legal documents provided for qualified Zambian legal review
+                    {activeContent.footer.legalNote}
                   </span>
                 </div>
 
