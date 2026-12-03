@@ -464,19 +464,30 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
       {/* 1. HEADER */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1
-            className={`text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] ${
-              darkMode ? 'text-white' : 'text-[#0F1633]'
-            }`}
-          >
-            Your Wallet
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1
+              className={`text-[24px] sm:text-[28px] font-semibold tracking-[-0.02em] ${
+                darkMode ? 'text-white' : 'text-[#0F1633]'
+              }`}
+            >
+              Your Wallet
+            </h1>
+            <span
+              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-[0.06em] ${
+                darkMode
+                  ? 'bg-[#171C2E] text-[#9AA4C4] border border-[#262E48]'
+                  : 'bg-[#EEF0F6] text-[#4C5570]'
+              }`}
+            >
+              Demo Preview
+            </span>
+          </div>
           <p
             className={`text-[13px] mt-0.5 ${
               darkMode ? 'text-white/60' : 'text-[#6E758A]'
             }`}
           >
-            Manage your Zavii access and connections.
+            Simulated Mobile Money &amp; provisional pricing · Live payments launch later.
           </p>
         </div>
 
@@ -712,16 +723,16 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                     requestConfirmation({
                       kind: 'purchase-membership',
                       darkMode,
-                      title: 'Renew your membership?',
-                      description: `Extend your ${currentPlan.name} access for another ${currentPlan.durationLabel}.`,
+                      title: 'Simulate membership renewal?',
+                      description: `Preview renewing your ${currentPlan.name} access for another ${currentPlan.durationLabel}.`,
                       details: [
                         { label: 'Membership plan', value: currentPlan.name },
                         {
-                          label: 'Amount payable',
+                          label: 'Provisional amount',
                           value:
                             currentPlan.priceZmw === 0
                               ? 'Free'
-                              : `K${currentPlan.priceZmw}`,
+                              : `K${currentPlan.priceZmw} (provisional)`,
                           highlight: true,
                         },
                         {
@@ -730,10 +741,11 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                         },
                         { label: 'Next renewal', value: '11 Dec 2026' },
                       ],
+                      note: 'Demo preview only — Mobile Money renewals are simulated until live billing launches.',
                       primaryLabel:
                         currentPlan.priceZmw === 0
                           ? 'Confirm Renewal'
-                          : `Confirm & Pay · K${currentPlan.priceZmw}`,
+                          : `Simulate Renewal · K${currentPlan.priceZmw}`,
                       secondaryLabel: 'Go Back',
                       onConfirm: async () => {
                         await new Promise((r) => setTimeout(r, 340));
@@ -914,7 +926,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                 >
                   Membership overview
                 </div>
-                <div className="flex items-baseline gap-2 mt-0.5">
+                <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
                   <h2 className="text-[17px] font-semibold">{currentPlan.name}</h2>
                   <span
                     className={`text-[13px] font-semibold tabular-nums ${
@@ -925,6 +937,15 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
                       ? 'Free'
                       : `K${currentPlan.priceZmw} / ${currentPlan.durationLabel}`}
                   </span>
+                  {currentPlan.priceZmw > 0 && (
+                    <span
+                      className={`text-[11px] ${
+                        darkMode ? 'text-white/50' : 'text-[#6E758A]'
+                      }`}
+                    >
+                      (provisional)
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1061,7 +1082,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
       >
         <User className="w-3 h-3 shrink-0" />
         <span>
-          Zavii memberships &amp; connection credits only · Vehicle payments happen directly between parties.
+          Preview wallet · Provisional rates &amp; simulated Mobile Money (live payments launch later) · Vehicle deals settle directly between parties.
         </span>
       </div>
     </section>

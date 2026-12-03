@@ -95,11 +95,19 @@ export const TransactionHistoryView: React.FC<TransactionHistoryProps> = ({
 
       <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
         <div>
+          <div className="inline-flex items-center gap-2 mb-1">
+            <span className="px-2 py-0.5 rounded-md bg-[#F3F5F8] text-[#4C5570] text-[10px] font-semibold uppercase tracking-[0.06em]">
+              Demo Preview
+            </span>
+            <span className="text-[11px] text-[#6E758A]">
+              Simulated &amp; sample records
+            </span>
+          </div>
           <h1 className="text-[22px] font-semibold text-[#0F1633] tracking-[-0.02em]">
             Transaction History
           </h1>
           <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-            Payments made to ZAVII for subscriptions and connection credits. Tap any entry for its receipt.
+            Preview entries for subscriptions and connection credits. Tap any item to inspect its receipt.
           </p>
         </div>
 
@@ -315,7 +323,7 @@ export const TransactionDetailView: React.FC<TransactionDetailProps> = ({
         <div className="rounded-[12px] bg-[#F8F9FC] px-3.5 py-2.5 text-[11.5px] text-[#6E758A] flex items-center gap-2">
           <FileText className="w-3.5 h-3.5 shrink-0 text-[#0F1633]" />
           <span>
-            Payment for ZAVII platform services only — not a vehicle purchase or deposit.
+            Preview receipt for ZAVII platform services only — live receipts and payment processing launch later.
           </span>
         </div>
 

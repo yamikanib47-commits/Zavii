@@ -81,16 +81,16 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
     requestConfirmation({
       kind: 'purchase-credits',
       darkMode,
-      title: 'Confirm credit purchase?',
-      description: `You're about to initiate a ${provider} payment of K${selectedPkg.priceZmw} for ${totalCredits} connection credits.`,
+      title: 'Confirm preview credit purchase?',
+      description: `Start a simulated ${provider} preview of K${selectedPkg.priceZmw} (provisional) for ${totalCredits} connection credits.`,
       details: [
         { label: 'Package', value: selectedPkg.label },
         { label: 'Credits added', value: `${totalCredits} credits`, highlight: true },
-        { label: 'Payment method', value: `${provider} (${payPhone})` },
-        { label: 'Amount payable', value: `K${selectedPkg.priceZmw}` },
+        { label: 'Demo method', value: `${provider} (${payPhone})` },
+        { label: 'Provisional amount', value: `K${selectedPkg.priceZmw}` },
       ],
-      note: 'Credits are only activated once mobile money confirmation succeeds.',
-      primaryLabel: `Confirm & Pay · K${selectedPkg.priceZmw}`,
+      note: 'Demo preview only — no real money is charged. Live Mobile Money processing will be introduced later.',
+      primaryLabel: `Simulate Payment · K${selectedPkg.priceZmw}`,
       secondaryLabel: 'Go Back',
       onConfirm: async () => {
         await new Promise((r) => setTimeout(r, 240));
@@ -141,6 +141,14 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
         <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
+              <div className="inline-flex items-center gap-2 mb-1">
+                <span className="px-2 py-0.5 rounded-md bg-[#F3F5F8] text-[#4C5570] text-[10px] font-semibold uppercase tracking-[0.06em]">
+                  Demo Preview
+                </span>
+                <span className="text-[11px] text-[#6E758A]">
+                  Provisional pricing
+                </span>
+              </div>
               <h1 className="text-[22px] font-semibold text-[#0F1633] tracking-[-0.02em]">
                 Buy Connection Credits
               </h1>
@@ -188,7 +196,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
                       K{pkg.priceZmw}
                     </div>
                     <div className="text-[11px] text-[#6E758A] mt-0.5">
-                      K5 per credit
+                      K5 / credit (provisional)
                     </div>
                   </div>
                 </button>
@@ -197,7 +205,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
           </div>
 
           <p className="text-[11.5px] text-[#6E758A]">
-            Credits are K5 each and can be used anytime to unlock contacts after an offer is accepted.
+            K5 per credit is provisional demonstration pricing until final rates are confirmed. Simulated Mobile Money only — real payment processing will be introduced later.
           </p>
 
           <div className="flex justify-end">
@@ -217,9 +225,17 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
       {step === 'summary' && (
         <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5">
           <div>
+            <div className="inline-flex items-center gap-2 mb-1">
+              <span className="px-2 py-0.5 rounded-md bg-[#F3F5F8] text-[#4C5570] text-[10px] font-semibold uppercase tracking-[0.06em]">
+                Demo Preview
+              </span>
+              <span className="text-[11px] text-[#6E758A]">
+                Simulated checkout
+              </span>
+            </div>
             <h2 className="text-[20px] font-semibold text-[#0F1633]">Purchase Summary</h2>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Review your ZAVII platform credit order before choosing a payment method.
+              Review your preview credit order. No real payment is initiated in this prototype.
             </p>
           </div>
 
@@ -235,8 +251,8 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6E758A]">Price per credit</span>
-              <span className="font-medium text-[#0F1633] tabular-nums">K5</span>
+              <span className="text-[#6E758A]">Provisional rate per credit</span>
+              <span className="font-medium text-[#0F1633] tabular-nums">K5 (demo)</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#6E758A]">Promotional credits</span>
@@ -245,7 +261,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               </span>
             </div>
             <div className="pt-2.5 border-t border-[#E7EAF2] flex justify-between text-[15px]">
-              <span className="font-semibold text-[#0F1633]">Final amount payable</span>
+              <span className="font-semibold text-[#0F1633]">Provisional total</span>
               <span className="font-bold text-[#0F1633] tabular-nums">
                 K{selectedPkg.priceZmw}
               </span>
@@ -276,15 +292,23 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
       {step === 'method' && (
         <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-5">
           <div>
+            <div className="inline-flex items-center gap-2 mb-1">
+              <span className="px-2 py-0.5 rounded-md bg-[#F3F5F8] text-[#4C5570] text-[10px] font-semibold uppercase tracking-[0.06em]">
+                Demo Preview
+              </span>
+              <span className="text-[11px] text-[#6E758A]">
+                Simulated Mobile Money
+              </span>
+            </div>
             <h2 className="text-[20px] font-semibold text-[#0F1633]">Payment Method</h2>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Pay K{selectedPkg.priceZmw} for ZAVII platform credits via Zambian mobile money.
+              Preview K{selectedPkg.priceZmw} (provisional) via Zambian Mobile Money. Payments are simulated and do not initiate real transactions.
             </p>
           </div>
 
           <div className="space-y-2.5">
             <label className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[#6E758A] block">
-              Mobile Money Provider
+              Mobile Money Provider (Simulated)
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {PROVIDERS.map((p) => {
@@ -312,12 +336,17 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
           </div>
 
           <div>
-            <label
-              htmlFor="wallet-momo-phone"
-              className="block text-[12px] font-semibold uppercase tracking-[0.05em] text-[#6E758A] mb-1.5"
-            >
-              Mobile Money Number
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="wallet-momo-phone"
+                className="block text-[12px] font-semibold uppercase tracking-[0.05em] text-[#6E758A]"
+              >
+                Mobile Money Number
+              </label>
+              <span className="text-[11px] font-medium text-[#6E758A]">
+                Demonstration input
+              </span>
+            </div>
             <input
               id="wallet-momo-phone"
               type="tel"
@@ -326,12 +355,15 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               placeholder="+260 97 123 4567"
               className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
             />
+            <p className="text-[11px] text-[#6E758A] mt-1.5">
+              For preview testing only — no real USSD prompt or charge will be sent to this number.
+            </p>
           </div>
 
           <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12px] text-[#6E758A] space-y-1">
-            <div className="font-semibold text-[#0F1633]">Payment instructions</div>
+            <div className="font-semibold text-[#0F1633]">Simulated payment preview</div>
             <p>
-              After tapping Confirm and Pay, approve the mobile money prompt on {phone || 'your phone'}.
+              Tapping Confirm and Pay lets you test confirmed, pending, and failed outcomes for {phone || 'your demo number'}. Real Mobile Money processing will be introduced later.
             </p>
           </div>
 
@@ -348,7 +380,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               onClick={handleStartPay}
               className="px-6 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold cursor-pointer tabular-nums"
             >
-              Confirm and Pay · K{selectedPkg.priceZmw}
+              Simulate Pay · K{selectedPkg.priceZmw}
             </button>
           </div>
         </div>
@@ -361,15 +393,18 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
             <Loader2 className="w-7 h-7 animate-spin" />
           </div>
           <div>
+            <div className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#F3F5F8] text-[#4C5570] text-[10px] font-semibold uppercase tracking-[0.06em] mb-2">
+              Demo Preview · Simulated
+            </div>
             <h2 className="text-[20px] font-semibold text-[#0F1633]">
-              Waiting for payment confirmation.
+              Simulated payment confirmation.
             </h2>
             <p className="text-[13px] text-[#6E758A] mt-1 max-w-md mx-auto">
-              Please approve the {provider} prompt on {phone}. Do not retry immediately—credits only activate after verified confirmation.
+              Previewing {provider} confirmation for {phone}. Choose a test outcome below — no real money is charged, and live processing will be added later.
             </p>
             {activeTx && (
               <div className="text-[11.5px] font-medium text-[#6E758A] mt-2 tabular-nums">
-                Ref: {activeTx.refNumber}
+                Preview Ref: {activeTx.refNumber}
               </div>
             )}
           </div>
@@ -407,19 +442,19 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
             darkMode={darkMode}
             config={{
               kind: 'purchase-credits',
-              title: 'Payment complete!',
+              title: 'Simulated payment complete!',
               heroValue: `K${selectedPkg.priceZmw}`,
-              subtitle: `+${selectedPkg.credits + selectedPkg.promoCredits} connection credits added to your ZAVII Wallet.`,
-              summaryLabel: 'Paid to',
+              subtitle: `+${selectedPkg.credits + selectedPkg.promoCredits} preview credits added to your ZAVII Wallet (provisional pricing).`,
+              summaryLabel: 'Preview credit order',
               summaryTitle: 'ZAVII Platform Credits',
-              summarySubtitle: `${activeTx?.refNumber || 'Verified'} · ${provider}`,
+              summarySubtitle: `${activeTx?.refNumber || 'Preview'} · ${provider} (simulated)`,
               details: [
                 {
                   label: 'Updated balance',
                   value: `${credits} credits`,
                   highlight: true,
                 },
-                { label: 'Status', value: 'Confirmed' },
+                { label: 'Mode', value: 'Simulated preview' },
               ],
               primaryLabel: 'Done',
               onPrimary: onDone,
