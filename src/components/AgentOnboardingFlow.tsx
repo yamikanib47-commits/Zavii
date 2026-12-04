@@ -1,13 +1,20 @@
-import React, { useRef, useState } from 'react';
-import { AlertCircle, ArrowLeft, ArrowRight, Check, Clock, Loader2, ShieldCheck, Upload } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle, ArrowLeft, ArrowRight, Check, CheckCircle2, Clock, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import { ZaviiLogo } from './ZaviiLogo';
 import { AuthSession, ZambianCity } from '../types/leads';
 import { LegalConsentChecklist } from './legal/LegalDocumentModal';
 import { useLegal } from '../context/LegalContext';
 import { InlineErrorAlert } from './feedback/StatePrimitives';
+import { InlineAccountConnector } from './auth/InlineAccountConnector';
+import {
+  formatZambianLocalDigits,
+  isValidZambianMobileDigits,
+  normalizeZambianMobileDigits,
+} from '../utils/phoneValidation';
 
 interface AgentOnboardingFlowProps {
   initialStep?: number;
+  existingSession?: AuthSession | null;
   existingPendingSession?: AuthSession | null;
   onApplicationSubmitted: (session: AuthSession) => void;
   onSimulateApprove: (session: AuthSession) => void;
@@ -29,6 +36,7 @@ const EXPERIENCE_OPTIONS = ['Less than 1 year', '1–2 years', '3–5 years', '5
 
 export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   initialStep = 1,
+  existingSession,
   existingPendingSession,
   onApplicationSubmitted,
   onSimulateApprove,
@@ -38,21 +46,26 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
 }) => {
   const { documents, openDocument } = useLegal();
   const [step, setStep] = useState<number>(initialStep);
+  const seedSession = existingPendingSession || existingSession;
 
-  // Step 1: Create Account (name asked ONCE)
+  // Step 1: Account Sign-In & Legal Consents
+  const [googleLinked, setGoogleLinked] = useState<boolean>(
+    Boolean(seedSession?.email)
+  );
+  const [authProvider, setAuthProvider] = useState<'email' | 'google'>(
+    seedSession?.authProvider || 'google'
+  );
   const [fullName, setFullName] = useState(
-    existingPendingSession?.fullName || 'Chanda Mwansa'
+    seedSession?.fullName || 'Chanda Mwansa'
   );
   const [phoneDigits, setPhoneDigits] = useState(
-    existingPendingSession?.phone
-      ? existingPendingSession.phone.replace(/^\+260\s*/, '')
+    seedSession?.phone
+      ? seedSession.phone.replace(/^\+260\s*/, '')
       : '97 555 0101'
   );
   const [email, setEmail] = useState(
-    existingPendingSession?.email || 'chanda@example.com'
+    seedSession?.email || 'chanda.mwansa@gmail.com'
   );
-  const [password, setPassword] = useState('DemoPass#1');
-  const [showPassword, setShowPassword] = useState(false);
   // Mandatory registration consent checkboxes MUST start un-preselected
   const [agreedTerms, setAgreedTerms] = useState(false);
   const [acknowledgedPrivacy, setAcknowledgedPrivacy] = useState(false);
@@ -61,13 +74,10 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Step 2: Verify Phone
-  const [otp, setOtp] = useState<string[]>(['4', '8', '2', '9', '1', '3']);
-  const [resendMessage, setResendMessage] = useState(false);
+  // Step 2: Contact Phone (profile contact info only, not auth)
   const [step2Error, setStep2Error] = useState<string | null>(null);
   const [step3Error, setStep3Error] = useState<string | null>(null);
   const [step5Error, setStep5Error] = useState<string | null>(null);
-  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Step 3: Professional Profile
   const [businessName, setBusinessName] = useState(
@@ -108,21 +118,14 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
 
   const formattedPhone = `+260 ${phoneDigits.trim() || '97 555 0101'}`;
 
-  const handleOtpChange = (index: number, val: string) => {
-    const clean = val.replace(/\D/g, '').slice(-1);
-    const next = [...otp];
-    next[index] = clean;
-    setOtp(next);
-    if (step2Error) setStep2Error(null);
-    if (clean && index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
+  const handleConnectAccount = (
+    connectedEmail: string,
+    provider: 'email' | 'google'
+  ) => {
+    setStep1Error(null);
+    setGoogleLinked(true);
+    setAuthProvider(provider);
+    setEmail(connectedEmail);
   };
 
   const toggleMultiItem = <T extends string>(
@@ -142,13 +145,22 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
   const buildSession = (status: 'pending' | 'approved'): AuthSession => ({
     isAuthenticated: true,
     role: 'agent',
+    interests: seedSession?.interests?.length
+      ? Array.from(new Set([...seedSession.interests, 'agent']))
+      : ['agent'],
+    authProvider,
+    emailVerified: true,
+    isNewUser: true,
     fullName: fullName.trim() || 'Chanda Mwansa',
     phone: formattedPhone,
+    phoneVerificationStatus: 'pending_verification',
+    phoneUpdatedAt: 'Just now',
     city,
     preferredContact,
     email: email.trim(),
     businessName: businessName.trim() || 'Mwansa Auto Connect',
     agentStatus: status,
+    accountStatus: 'active',
     profileCompleted: true,
   });
 
@@ -269,7 +281,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
 
               <ol className="mt-7 space-y-3.5 text-[12px] text-white/90">
                 {[
-                  ['01', 'Create account & verify phone'],
+                  ['01', 'Sign in with email or Google'],
                   ['02', 'Add professional profile'],
                   ['03', 'Confirm specialisation & ID'],
                   ['04', 'Application reviewed by ZAVII'],
@@ -319,27 +331,27 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
               ))}
             </div>
 
-            {/* STEP 1: CREATE ACCOUNT */}
+            {/* STEP 1: GOOGLE SIGN-IN & AGENT ACCOUNT */}
             {step === 1 && (
               <form
                 noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const cleanDigits = phoneDigits.replace(/\D/g, '');
+                  const localDigits = normalizeZambianMobileDigits(phoneDigits);
+                  if (!googleLinked) {
+                    setStep1Error('Sign in with email or Google first to connect your account.');
+                    return;
+                  }
                   if (fullName.trim().length < 2) {
                     setStep1Error('Enter your full name to continue.');
                     return;
                   }
-                  if (cleanDigits.length < 9 || cleanDigits.length > 12) {
-                    setStep1Error('Enter a valid Zambian mobile number (9 digits after +260).');
+                  if (!isValidZambianMobileDigits(localDigits)) {
+                    setStep1Error('Enter a valid 9-digit Zambian mobile number (e.g. 97 555 0101).');
                     return;
                   }
                   if (!email.trim() || !email.includes('@')) {
-                    setStep1Error('Enter a valid email address.');
-                    return;
-                  }
-                  if (password.length < 8) {
-                    setStep1Error('Password must be at least 8 characters.');
+                    setStep1Error('Enter a valid account email address.');
                     return;
                   }
                   if (!agreedTerms || !acknowledgedPrivacy || !understoodCommission) {
@@ -348,6 +360,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     );
                     return;
                   }
+                  setPhoneDigits(formatZambianLocalDigits(localDigits));
                   setStep1Error(null);
                   setStep(2);
                 }}
@@ -358,9 +371,19 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     Create your agent account.
                   </h1>
                   <p className="text-[12.5px] text-[#6E758A] mt-1">
-                    Apply to join ZAVII&apos;s verified agent network.
+                    Sign in with email or Google to apply for ZAVII&apos;s verified agent network.
                   </p>
                 </div>
+
+                <InlineAccountConnector
+                  isConnected={googleLinked}
+                  connectedEmail={email}
+                  connectedProvider={authProvider}
+                  defaultEmail={email}
+                  onConnect={handleConnectAccount}
+                  onDisconnect={() => setGoogleLinked(false)}
+                  connectButtonLabel="Use email & password"
+                />
 
                 <div>
                   <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
@@ -377,7 +400,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
 
                 <div>
                   <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
-                    Phone number
+                    Contact phone number
                   </label>
                   <div className="flex items-center h-11 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] focus-within:border-[#0F1633] focus-within:bg-white overflow-hidden">
                     <span className="px-3 text-[12px] font-medium text-[#6E758A] border-r border-[#DCE0EE] h-full flex items-center shrink-0">
@@ -391,11 +414,14 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                       className="flex-1 h-full px-3 bg-transparent text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none"
                     />
                   </div>
+                  <p className="text-[10.5px] text-[#8E95A8] mt-1">
+                    Used only for agreed connections — never used to sign in.
+                  </p>
                 </div>
 
                 <div>
                   <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
-                    Email
+                    Account email
                   </label>
                   <input
                     type="email"
@@ -404,29 +430,6 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     required
                     className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
                   />
-                </div>
-
-                <div>
-                  <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
-                    Password
-                  </label>
-                  <div className="relative flex items-center">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      minLength={8}
-                      required
-                      className="w-full h-11 pl-3.5 pr-14 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((s) => !s)}
-                      className="absolute right-3.5 text-[11.5px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
-                  </div>
                 </div>
 
                 <LegalConsentChecklist
@@ -530,16 +533,20 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
               </form>
             )}
 
-            {/* STEP 2: VERIFY PHONE */}
+            {/* STEP 2: CONTACT PHONE CONFIRMATION (Profile contact channel, not auth) */}
             {step === 2 && (
               <form
                 noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (otp.join('').length < 6) {
-                    setStep2Error('Enter all 6 digits of your verification code.');
+                  const localDigits = normalizeZambianMobileDigits(phoneDigits);
+                  if (!isValidZambianMobileDigits(localDigits)) {
+                    setStep2Error(
+                      'Enter a valid 9-digit Zambian mobile number (e.g. 97 555 0101).'
+                    );
                     return;
                   }
+                  setPhoneDigits(formatZambianLocalDigits(localDigits));
                   setStep2Error(null);
                   setStep(3);
                 }}
@@ -547,53 +554,60 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
               >
                 <div>
                   <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#0F1633]">
-                    Verify your number.
+                    Confirm your contact number.
                   </h1>
                   <p className="text-[12.5px] text-[#6E758A] mt-1">
-                    We sent a six-digit verification code to{' '}
-                    <span className="text-[#0F1633] font-medium tabular-nums">
-                      {formattedPhone}
-                    </span>
-                    .
+                    Buyers and sellers only see this number once an offer is accepted and connected.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-6 gap-2">
-                  {otp.map((digit, idx) => (
+                <div>
+                  <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
+                    Contact phone number
+                  </label>
+                  <div className="flex items-center h-11 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] focus-within:border-[#0F1633] focus-within:bg-white overflow-hidden">
+                    <span className="px-3 text-[12px] font-medium text-[#6E758A] border-r border-[#DCE0EE] h-full flex items-center shrink-0">
+                      ZM +260
+                    </span>
                     <input
-                      key={idx}
-                      ref={(el) => {
-                        otpRefs.current[idx] = el;
+                      type="tel"
+                      value={phoneDigits}
+                      onChange={(e) => {
+                        setPhoneDigits(e.target.value);
+                        if (step2Error) setStep2Error(null);
                       }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="h-12 rounded-[12px] border border-[#DCE0EE] focus:border-[#0F1633] bg-white text-center text-[17px] font-semibold text-[#0F1633] tabular-nums focus:outline-none"
+                      className="flex-1 h-full px-3 bg-transparent text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none"
                     />
-                  ))}
+                  </div>
                 </div>
 
-                <div className="text-center space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResendMessage(true);
-                      setTimeout(() => setResendMessage(false), 2500);
-                    }}
-                    className="block w-full text-[12px] font-medium text-[#0F1633] hover:underline cursor-pointer"
-                  >
-                    {resendMessage ? 'New code sent' : 'Resend code'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStep(1)}
-                    className="block w-full text-[12px] font-medium text-[#0F1633] hover:underline cursor-pointer"
-                  >
-                    Change phone number
-                  </button>
+                <div>
+                  <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1.5">
+                    Preferred contact method
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {(['WhatsApp', 'Phone call'] as const).map((method) => {
+                      const active = preferredContact === method;
+                      return (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => setPreferredContact(method)}
+                          className={`h-11 rounded-[12px] text-[13px] font-medium border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#121933] text-white border-[#121933]'
+                              : 'bg-white text-[#0F1633] border-[#DCE0EE] hover:bg-[#F5F6FA]'
+                          }`}
+                        >
+                          {method}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-[12px] bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-2.5 text-[11.5px] text-[#92400E] leading-relaxed">
+                  Status on submission: <span className="font-semibold">Pending verification</span>. You sign in with Google ({email}); phone verification activates in Phase 2.
                 </div>
 
                 {step2Error && <InlineErrorAlert message={step2Error} />}
@@ -602,7 +616,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   type="submit"
                   className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  Verify number
+                  Save contact &amp; continue
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -1076,9 +1090,9 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                   </div>
                   <div className="text-[12.5px] text-[#6E758A] mt-1.5 leading-relaxed">
                     <div>{fullName}</div>
-                    <div>{email}</div>
+                    <div>{email} · Google sign-in</div>
                     <div className="tabular-nums">
-                      {formattedPhone} · Phone &amp; NRC ({nrcNumber})
+                      {formattedPhone} (pending verification) · NRC ({nrcNumber})
                     </div>
                     <div>Preferred contact: {preferredContact}</div>
                   </div>
@@ -1188,7 +1202,7 @@ export const AgentOnboardingFlow: React.FC<AgentOnboardingFlowProps> = ({
                     Status: Pending approval
                   </div>
                   <div className="text-[11.5px] text-[#4C5B63] mt-1 leading-relaxed">
-                    NRC {nrcNumber} and phone {formattedPhone} submitted. Most reviews complete within 24 hours.
+                    NRC {nrcNumber} submitted · Contact phone {formattedPhone} (pending verification). Most reviews complete within 24 hours.
                   </div>
                 </div>
 

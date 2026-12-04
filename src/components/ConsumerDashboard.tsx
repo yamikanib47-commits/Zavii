@@ -1285,6 +1285,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         {/* PROFILE & ACCOUNT MANAGEMENT */}
         {activeTab === 'profile' && (
           <ProfileHub
+            key={`${session.role}:${session.email || session.fullName}`}
             session={session}
             requestedSection={requestedProfileSection}
             onUpdateSession={onUpdateSession}

@@ -121,6 +121,7 @@ const renderNotificationIcon = (notif: ZaviiNotification) => {
       return <Wallet className={cls} strokeWidth={1.9} />;
     case 'verification_update':
       return <ShieldCheck className={cls} strokeWidth={1.9} />;
+    case 'phone_transfer_request':
     case 'security_alert':
       return <ShieldAlert className={cls} strokeWidth={1.9} />;
     case 'platform_announcement':

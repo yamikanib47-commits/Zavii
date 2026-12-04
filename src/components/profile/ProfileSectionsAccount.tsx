@@ -20,7 +20,7 @@ import {
   ProfileStateData,
 } from '../../types/leads';
 import { PROFILE_FAQS } from './profileDefaults';
-import { StatusBadge } from './ProfileSectionsPrimary';
+import { PhoneStatusPill, StatusBadge } from './ProfileSectionsPrimary';
 import { useLegal } from '../../context/LegalContext';
 
 const ToggleSwitch: React.FC<{
@@ -254,21 +254,6 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
   onUpdateProfile,
 }) => {
   const [otherDevicesSignedOut, setOtherDevicesSignedOut] = useState(false);
-  const [currentPw, setCurrentPw] = useState('');
-  const [newPw, setNewPw] = useState('');
-  const [pwMsg, setPwMsg] = useState('');
-
-  const handlePasswordChange = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPw.length < 8) {
-      setPwMsg('New password must be at least 8 characters.');
-      return;
-    }
-    setCurrentPw('');
-    setNewPw('');
-    setPwMsg('Password updated.');
-    onUpdateProfile({}, 'Account password updated.');
-  };
 
   return (
     <div className="space-y-4">
@@ -282,35 +267,28 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
           <div className="py-3 flex items-center justify-between gap-3">
             <div>
               <div className="text-[13.5px] font-medium text-[#0F1633]">
-                Phone OTP sign-in &amp; verification
+                {session.authProvider === 'email'
+                  ? 'Email & password sign-in'
+                  : 'Google OAuth sign-in'}
               </div>
-              <div className="text-[12px] text-[#6E758A] tabular-nums">{session.phone}</div>
+              <div className="text-[12px] text-[#6E758A]">
+                {session.email || 'Connected account email'}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <StatusBadge status={profile.phoneStatus} />
-              <button
-                type="button"
-                onClick={() => onNavigate('contact')}
-                className="text-[12px] font-medium text-[#0F1633] hover:underline cursor-pointer"
-              >
-                Manage
-              </button>
-            </div>
+            <StatusBadge status="Verified" />
           </div>
 
           <div className="py-3 flex items-center justify-between gap-3">
             <div>
               <div className="text-[13.5px] font-medium text-[#0F1633]">
-                Email verification
+                Contact phone verification
               </div>
-              <div className="text-[12px] text-[#6E758A]">
-                {session.email || 'No email address added yet'}
+              <div className="text-[12px] text-[#6E758A] tabular-nums">
+                {session.phone || 'No contact phone number added'}
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <StatusBadge
-                status={session.email ? profile.emailStatus : 'Not started'}
-              />
+              <PhoneStatusPill status={profile.phoneVerificationStatus} />
               <button
                 type="button"
                 onClick={() => onNavigate('contact')}
@@ -343,46 +321,9 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
           </div>
         </div>
 
-        {/* Password Section for Agents (or note for Passwordless Consumer OTP) */}
-        {session.role === 'agent' ? (
-          <form
-            onSubmit={handlePasswordChange}
-            className="pt-4 border-t border-[#F0F2F7] space-y-3"
-          >
-            <div className="text-[13px] font-semibold text-[#0F1633]">
-              Change account password
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input
-                type="password"
-                placeholder="Current password"
-                value={currentPw}
-                onChange={(e) => setCurrentPw(e.target.value)}
-                required
-                className="h-10 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13px]"
-              />
-              <input
-                type="password"
-                placeholder="New password (8+ chars)"
-                value={newPw}
-                onChange={(e) => setNewPw(e.target.value)}
-                required
-                className="h-10 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13px]"
-              />
-            </div>
-            {pwMsg && <div className="text-[12px] text-[#0F1633]">{pwMsg}</div>}
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12px] font-medium cursor-pointer"
-            >
-              Update password
-            </button>
-          </form>
-        ) : (
-          <div className="rounded-[12px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12px] text-[#6E758A]">
-            Your account uses secure phone OTP verification instead of a password.
-          </div>
-        )}
+        <div className="rounded-[12px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12px] text-[#6E758A] leading-relaxed">
+          Your Zavii account signs in with email &amp; password or Google OAuth — never with a phone number or SMS login OTP. Your phone number is saved strictly as contact info for agreed connections.
+        </div>
       </div>
 
       {/* Active Sessions & Login Activity */}
@@ -413,7 +354,9 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
                 <div className="font-medium text-[#0F1633]">
                   Current browser · {session.city}, Zambia
                 </div>
-                <div className="text-[11.5px] text-[#6E758A]">Active now · OTP verified</div>
+                <div className="text-[11.5px] text-[#6E758A]">
+                  Active now · {session.authProvider === 'email' ? 'Email & password' : 'Google OAuth'}
+                </div>
               </div>
             </div>
             <span className="px-2.5 py-0.5 rounded-full bg-[#E8FAF3] text-[#118C5B] text-[11px] font-semibold">
@@ -661,7 +604,7 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
               Temporarily deactivate account?
             </h3>
             <p className="text-[13px] text-[#6E758A]">
-              Your profile and alerts will be paused until you sign back in with your phone number.
+              Your profile and alerts will be paused until you sign back in with Google.
             </p>
             <div className="flex justify-end gap-2">
               <button

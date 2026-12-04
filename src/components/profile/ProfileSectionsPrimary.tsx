@@ -1,19 +1,25 @@
 import React, { useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   Check,
+  CheckCircle2,
   ChevronRight,
+  Clock,
+  Info,
   Loader2,
   Lock,
   Mail,
   MapPin,
   Pencil,
   Phone,
+  ShieldAlert,
   ShieldCheck,
   User,
 } from 'lucide-react';
 import {
   AuthSession,
+  PhoneVerificationStatus,
   ProfileSectionId,
   ProfileStateData,
   VerificationStatus,
@@ -22,12 +28,18 @@ import {
 import {
   calculateProfileCompletion,
   CITY_TO_PROVINCE,
+  SIMULATED_CLAIMED_ZAMBIAN_PHONES,
   ZAMBIAN_PROVINCES,
 } from './profileDefaults';
 import {
   AccessRestrictionBanner,
   InlineErrorAlert,
 } from '../feedback/StatePrimitives';
+import {
+  formatZambianLocalDigits,
+  isValidZambianMobileDigits,
+  normalizeZambianMobileDigits,
+} from '../../utils/phoneValidation';
 
 const CITIES: Exclude<ZambianCity, 'All Zambia'>[] = [
   'Lusaka',
@@ -56,6 +68,32 @@ export const StatusBadge: React.FC<{ status: VerificationStatus }> = ({ status }
     >
       {status === 'Verified' && <Check className="w-3 h-3" strokeWidth={2.5} />}
       {status}
+    </span>
+  );
+};
+
+export const PhoneStatusPill: React.FC<{ status: PhoneVerificationStatus }> = ({
+  status,
+}) => {
+  if (status === 'verified') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-[#E8FAF3] text-[#118C5B]">
+        <Check className="w-3 h-3" strokeWidth={2.5} />
+        Verified
+      </span>
+    );
+  }
+  if (status === 'pending_verification') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-[#FEF3C7] text-[#92400E]">
+        <Clock className="w-3 h-3" />
+        Pending verification
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-[#EEF0F6] text-[#6E758A]">
+      Not added
     </span>
   );
 };
@@ -138,8 +176,8 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
                 </span>
               </div>
               <div className="text-[13px] text-[#6E758A] mt-0.5 tabular-nums truncate">
-                {session.phone}
-                {session.email ? ` · ${session.email}` : ''}
+                {session.email || 'Google account connected'}
+                {session.phone ? ` · ${session.phone}` : ' · No contact phone added'}
               </div>
               <div className="text-[12px] text-[#8E95A8] mt-0.5 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1">
@@ -178,23 +216,32 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
           </div>
 
           <div className="flex sm:justify-end items-center gap-2">
-            <span className="text-[12px] text-[#6E758A]">Verification:</span>
+            <span className="text-[12px] text-[#6E758A]">Contact status:</span>
             <button
               type="button"
-              onClick={() => onNavigate('verification')}
+              onClick={() =>
+                onNavigate(
+                  profile.phoneVerificationStatus === 'not_added'
+                    ? 'contact'
+                    : 'verification'
+                )
+              }
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
-                session.accountStatus === 'unverified'
+                session.accountStatus === 'unverified' ||
+                profile.phoneVerificationStatus === 'pending_verification'
                   ? 'bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]/70'
+                  : profile.phoneVerificationStatus === 'not_added'
+                  ? 'bg-[#EEF0F6] text-[#0F1633] hover:bg-[#E1E5F0]'
                   : 'bg-[#E8FAF3] text-[#118C5B] hover:bg-[#d8f6ea]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              {session.accountStatus === 'unverified'
-                ? 'Verification required'
-                : session.role === 'agent'
-                ? profile.idVerificationStatus === 'Verified'
-                  ? 'Phone + NRC verified'
-                  : 'Phone verified'
+              {profile.phoneVerificationStatus === 'not_added'
+                ? 'Add phone number'
+                : profile.phoneVerificationStatus === 'pending_verification'
+                ? 'Phone pending verification'
+                : session.role === 'agent' && profile.idVerificationStatus === 'Verified'
+                ? 'Phone + NRC verified'
                 : 'Phone verified'}
             </button>
           </div>
@@ -601,76 +648,213 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
   onSave,
 }) => {
   const [primaryDigits, setPrimaryDigits] = useState(
-    session.phone.replace(/^\+260\s*/, '')
+    session.phone ? session.phone.replace(/^\+260\s*/, '') : ''
   );
   const [altPhone, setAltPhone] = useState(profile.altPhone);
-  const [email, setEmail] = useState(session.email || '');
   const [preferredContact, setPreferredContact] = useState(profile.preferredContact);
-  const [verifyingNewPhone, setVerifyingNewPhone] = useState(false);
-  const [otpInput, setOtpInput] = useState('482913');
+  const [duplicateCandidate, setDuplicateCandidate] = useState<string | null>(null);
+  const [showRecoveryForm, setShowRecoveryForm] = useState(false);
+  const [recoveryReason, setRecoveryReason] = useState<
+    'lost-google' | 'changed-email' | 'recycled-number'
+  >('lost-google');
+  const [recoveryNotes, setRecoveryNotes] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const nextFormattedPhone = `+260 ${primaryDigits.trim()}`;
-  const phoneChanged = nextFormattedPhone !== session.phone;
+  // Incoming transfer simulation for existing verified phone holders
+  const [incomingRequestDismissed, setIncomingRequestDismissed] = useState(false);
+  const [incomingOutcome, setIncomingOutcome] = useState<
+    'approved' | 'rejected' | 'reported' | null
+  >(null);
+
+  const normalizedInputDigits = normalizeZambianMobileDigits(primaryDigits);
+  const formattedNextPhone = normalizedInputDigits
+    ? `+260 ${formatZambianLocalDigits(normalizedInputDigits)}`
+    : '';
+  const currentSessionDigits = normalizeZambianMobileDigits(session.phone || '');
+  const phoneChanged = normalizedInputDigits !== currentSessionDigits;
+
+  const hasVerifiedPhone =
+    Boolean(session.phone.trim()) &&
+    profile.phoneVerificationStatus === 'verified';
+  const showIncomingTransferCard =
+    hasVerifiedPhone && !incomingRequestDismissed && !incomingOutcome;
 
   const handleSaveContact = (e: React.FormEvent) => {
     e.preventDefault();
-    if (primaryDigits.replace(/\D/g, '').length < 9) {
-      setError('Enter a valid 9-digit Zambian mobile number without the leading 0.');
-      return;
-    }
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Enter a valid email address or leave the email field blank.');
-      return;
-    }
     setError('');
+    setDuplicateCandidate(null);
+    setShowRecoveryForm(false);
 
-    if (phoneChanged && !verifyingNewPhone) {
-      setVerifyingNewPhone(true);
-      onSave({}, { phoneStatus: 'Under review' }, 'Verification code sent to new number.');
+    if (!primaryDigits.trim()) {
+      setSaving(true);
+      setTimeout(() => {
+        setSaving(false);
+        onSave(
+          {
+            phone: '',
+            phoneVerificationStatus: 'not_added',
+            phoneUpdatedAt: 'Just now',
+            phoneTransferStatus: 'none',
+            pendingPhoneCandidate: undefined,
+            preferredContact:
+              preferredContact === 'SMS' ? 'Phone call' : preferredContact,
+          },
+          {
+            altPhone: altPhone.trim(),
+            preferredContact,
+            phoneStatus: 'Not started',
+            phoneVerificationStatus: 'not_added',
+            phoneUpdatedAt: 'Just now',
+            phoneTransferStatus: 'none',
+            pendingPhoneCandidate: undefined,
+          },
+          'Contact preferences updated.'
+        );
+      }, 260);
+      return;
+    }
+
+    if (!isValidZambianMobileDigits(normalizedInputDigits)) {
+      setError(
+        'Enter a valid 9-digit Zambian mobile number without the leading 0 (e.g. 97 123 4567).'
+      );
+      return;
+    }
+
+    const formattedDisplayDigits = formatZambianLocalDigits(normalizedInputDigits);
+    setPrimaryDigits(formattedDisplayDigits);
+
+    // Duplicate phone number check against simulated verified accounts (excluding current user's own number)
+    if (
+      phoneChanged &&
+      SIMULATED_CLAIMED_ZAMBIAN_PHONES.includes(normalizedInputDigits)
+    ) {
+      setDuplicateCandidate(`+260 ${formattedDisplayDigits}`);
       return;
     }
 
     setSaving(true);
     setTimeout(() => {
       setSaving(false);
+      const nextPhoneStatus = phoneChanged
+        ? 'pending_verification'
+        : profile.phoneVerificationStatus === 'not_added'
+        ? 'pending_verification'
+        : profile.phoneVerificationStatus;
+      const mappedBadge: VerificationStatus =
+        nextPhoneStatus === 'verified'
+          ? 'Verified'
+          : nextPhoneStatus === 'pending_verification'
+          ? 'Under review'
+          : 'Not started';
+
       onSave(
         {
-          email: email.trim(),
+          phone: `+260 ${formattedDisplayDigits}`,
+          phoneVerificationStatus: nextPhoneStatus,
+          phoneUpdatedAt: phoneChanged ? 'Just now' : profile.phoneUpdatedAt,
+          phoneTransferStatus: 'none',
+          pendingPhoneCandidate: undefined,
           preferredContact:
             preferredContact === 'SMS' ? 'Phone call' : preferredContact,
         },
         {
           altPhone: altPhone.trim(),
           preferredContact,
-          emailStatus: email.trim()
-            ? email.trim() === session.email
-              ? profile.emailStatus
-              : 'Submitted'
-            : 'Not started',
+          phoneStatus: mappedBadge,
+          phoneVerificationStatus: nextPhoneStatus,
+          phoneUpdatedAt: phoneChanged ? 'Just now' : profile.phoneUpdatedAt,
+          phoneTransferStatus: 'none',
+          pendingPhoneCandidate: undefined,
         },
-        'Contact preferences saved.'
+        phoneChanged
+          ? 'Phone number saved as Pending verification. SMS verification activates in Phase 2.'
+          : 'Contact preferences saved.'
       );
-    }, 300);
+    }, 280);
   };
 
-  const handleVerifyNewPhoneOtp = () => {
-    if (otpInput.replace(/\D/g, '').length < 6) {
-      setError('Enter the 6-digit verification code.');
-      return;
-    }
-    setError('');
+  const handleRequestTransfer = () => {
+    if (!duplicateCandidate) return;
     setSaving(true);
     setTimeout(() => {
       setSaving(false);
-      setVerifyingNewPhone(false);
+      setDuplicateCandidate(null);
+      setShowRecoveryForm(false);
       onSave(
-        { phone: nextFormattedPhone },
-        { phoneStatus: 'Verified' },
-        'New primary phone number verified and saved.'
+        {
+          phoneTransferStatus: 'pending_transfer_review',
+          pendingPhoneCandidate: duplicateCandidate,
+        },
+        {
+          phoneTransferStatus: 'pending_transfer_review',
+          pendingPhoneCandidate: duplicateCandidate,
+        },
+        'Transfer request submitted. Waiting for confirmation from the current account holder.'
       );
-    }, 300);
+    }, 280);
+  };
+
+  const handleSubmitRecovery = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!duplicateCandidate) return;
+    const caseRef = `REC-ZM-${Math.floor(1000 + Math.random() * 8999)}`;
+    setSaving(true);
+    setTimeout(() => {
+      setSaving(false);
+      setDuplicateCandidate(null);
+      setShowRecoveryForm(false);
+      setRecoveryNotes('');
+      onSave(
+        {
+          phoneTransferStatus: 'recovery_requested',
+          pendingPhoneCandidate: duplicateCandidate,
+        },
+        {
+          phoneTransferStatus: 'recovery_requested',
+          pendingPhoneCandidate: duplicateCandidate,
+          recoveryCaseRef: caseRef,
+        },
+        `Account recovery request ${caseRef} recorded for review.`
+      );
+    }, 280);
+  };
+
+  const handleOwnerTransferAction = (
+    action: 'approved' | 'rejected' | 'reported'
+  ) => {
+    setIncomingOutcome(action);
+    if (action === 'approved') {
+      setPrimaryDigits('');
+      onSave(
+        {
+          phone: '',
+          phoneVerificationStatus: 'not_added',
+          phoneTransferStatus: 'approved',
+          phoneUpdatedAt: 'Just now',
+        },
+        {
+          phoneStatus: 'Not started',
+          phoneVerificationStatus: 'not_added',
+          phoneTransferStatus: 'approved',
+          phoneUpdatedAt: 'Just now',
+        },
+        'Phone transfer approved. Number released from your profile.'
+      );
+    } else if (action === 'rejected') {
+      onSave(
+        { phoneTransferStatus: 'rejected' },
+        { phoneTransferStatus: 'rejected' },
+        'Transfer request rejected. Your phone number stays on your account.'
+      );
+    } else {
+      onSave(
+        { phoneTransferStatus: 'reported' },
+        { phoneTransferStatus: 'reported' },
+        'Unauthorised transfer attempt reported for review.'
+      );
+    }
   };
 
   return (
@@ -678,18 +862,169 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
       <div>
         <h2 className="text-[18px] font-semibold text-[#0F1633]">Contact Information</h2>
         <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-          Manage how ZAVII and agreed connections reach you.
+          Manage your profile contact number and communication preferences. Your phone is never used to sign in.
         </p>
       </div>
 
-      <form onSubmit={handleSaveContact} className="space-y-4">
-        {/* Primary Phone */}
+      {/* Incoming Phone Transfer Alert (Original Owner Experience) */}
+      {showIncomingTransferCard && (
+        <div className="rounded-[16px] border border-[#FCD34D] bg-[#FFFBEB] p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+              <div>
+                <div className="text-[13.5px] font-semibold text-[#0F1633]">
+                  Incoming phone transfer request
+                </div>
+                <p className="text-[12px] text-[#6E758A] mt-0.5 leading-relaxed">
+                  Another Zavii user asked to attach{' '}
+                  <strong className="text-[#0F1633] tabular-nums">{session.phone}</strong>{' '}
+                  to their profile. No details about your account were shared. Confirm whether to allow this transfer.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleOwnerTransferAction('approved')}
+              className="px-3.5 py-1.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12px] font-semibold cursor-pointer"
+            >
+              Approve transfer
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOwnerTransferAction('rejected')}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-[#DCE0EE] hover:border-[#0F1633] text-[#0F1633] text-[12px] font-medium cursor-pointer"
+            >
+              Reject transfer
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOwnerTransferAction('reported')}
+              className="px-3.5 py-1.5 rounded-full bg-[#FEE2E2] hover:bg-[#fecaca] text-[#991B1B] text-[12px] font-semibold cursor-pointer"
+            >
+              Report unauthorised attempt
+            </button>
+          </div>
+        </div>
+      )}
+
+      {incomingOutcome && (
+        <div
+          className={`rounded-[14px] p-3.5 flex items-start gap-2.5 text-[12px] ${
+            incomingOutcome === 'reported'
+              ? 'bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]'
+              : 'bg-[#E8FAF3] text-[#0F1633]'
+          }`}
+        >
+          <CheckCircle2
+            className={`w-4 h-4 shrink-0 mt-0.5 ${
+              incomingOutcome === 'reported' ? 'text-[#991B1B]' : 'text-[#118C5B]'
+            }`}
+          />
+          <div className="flex-1">
+            {incomingOutcome === 'approved' && (
+              <span>
+                <strong>Transfer approved (Preview):</strong> Your previous number has been released from this profile. Add a new contact number below whenever you&apos;re ready.
+              </span>
+            )}
+            {incomingOutcome === 'rejected' && (
+              <span>
+                <strong>Transfer rejected:</strong> Your verified phone number remains linked to your account.
+              </span>
+            )}
+            {incomingOutcome === 'reported' && (
+              <span>
+                <strong>Unauthorised attempt reported:</strong> Transfer requests for your number have been flagged for security review.
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Authenticated Google Identity (Read-only Sign-in Email) */}
+      <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-8 h-8 rounded-full bg-white border border-[#DCE0EE] flex items-center justify-center shrink-0">
+            <Mail className="w-4 h-4 text-[#0F1633]" />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[11.5px] font-medium text-[#6E758A]">
+              Sign-in email (Google OAuth)
+            </div>
+            <div className="text-[13.5px] font-semibold text-[#0F1633] truncate">
+              {session.email || 'Connected via Google'}
+            </div>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#E8FAF3] text-[#118C5B] text-[11px] font-semibold whitespace-nowrap shrink-0">
+          <Check className="w-3 h-3" strokeWidth={2.5} />
+          Google verified
+        </span>
+      </div>
+
+      {/* Outgoing Pending Transfer Review / Recovery Banner */}
+      {profile.phoneTransferStatus === 'pending_transfer_review' &&
+        profile.pendingPhoneCandidate && (
+          <div className="rounded-[14px] border border-[#FCD34D] bg-[#FFFBEB] p-4 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#B45309]" />
+                <span className="text-[13px] font-semibold text-[#0F1633]">
+                  Pending transfer review ·{' '}
+                  <span className="tabular-nums">{profile.pendingPhoneCandidate}</span>
+                </span>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-semibold">
+                Awaiting current owner
+              </span>
+            </div>
+            <p className="text-[12px] text-[#6E758A] leading-relaxed">
+              The existing owner has been notified to approve or reject transferring this number. Your profile will keep its previous contact status until transfer completes.
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                onSave(
+                  { phoneTransferStatus: 'none', pendingPhoneCandidate: undefined },
+                  { phoneTransferStatus: 'none', pendingPhoneCandidate: undefined },
+                  'Transfer request cancelled.'
+                )
+              }
+              className="text-[12px] font-semibold text-[#0F1633] hover:underline cursor-pointer"
+            >
+              Cancel transfer request
+            </button>
+          </div>
+        )}
+
+      {profile.phoneTransferStatus === 'recovery_requested' && (
+        <div className="rounded-[14px] border border-[#C7D2FE] bg-[#EEF2FF] p-4 space-y-1.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[13px] font-semibold text-[#0F1633]">
+              Account recovery request submitted
+              {profile.recoveryCaseRef ? ` · ${profile.recoveryCaseRef}` : ''}
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-white text-[#283B8F] text-[11px] font-semibold">
+              Manual review
+            </span>
+          </div>
+          <p className="text-[12px] text-[#4C5570] leading-relaxed">
+            Our team reviews ownership claims for lost accounts separately from your current session before any phone number is reassigned.
+          </p>
+        </div>
+      )}
+
+      <form onSubmit={handleSaveContact} noValidate className="space-y-4">
+        {/* Primary Contact Phone */}
         <div>
           <div className="flex items-center justify-between mb-1">
             <label className="text-[11.5px] font-medium text-[#0F1633]">
-              Primary phone number
+              Primary contact phone number
             </label>
-            <StatusBadge status={phoneChanged ? 'Action required' : profile.phoneStatus} />
+            <PhoneStatusPill status={profile.phoneVerificationStatus} />
           </div>
           <div className="flex items-center h-11 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] focus-within:border-[#0F1633] focus-within:bg-white overflow-hidden">
             <span className="px-3 text-[12px] font-medium text-[#6E758A] border-r border-[#DCE0EE] h-full flex items-center gap-1.5 shrink-0">
@@ -699,49 +1034,132 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
             <input
               type="tel"
               value={primaryDigits}
-              onChange={(e) => setPrimaryDigits(e.target.value)}
+              onChange={(e) => {
+                setPrimaryDigits(e.target.value);
+                if (error) setError('');
+                if (duplicateCandidate) setDuplicateCandidate(null);
+              }}
+              placeholder="97 123 4567"
               className="flex-1 h-full px-3 bg-transparent text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none"
             />
           </div>
-          {phoneChanged && (
-            <p className="text-[11px] text-[#92400E] mt-1">
-              Changing your primary phone requires OTP verification of the new number.
-            </p>
-          )}
+
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6E758A]">
+            <span>
+              {profile.phoneVerificationStatus === 'not_added'
+                ? 'Add a number so agreed connections can reach you. Saved as Pending verification.'
+                : profile.phoneVerificationStatus === 'pending_verification'
+                ? 'Saved as contact info. SMS ownership verification connects in Phase 2.'
+                : `Verified contact number${
+                    profile.phoneUpdatedAt ? ` · Updated ${profile.phoneUpdatedAt}` : ''
+                  }.`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setPrimaryDigits('97 555 0199');
+                setError('');
+                setDuplicateCandidate(null);
+              }}
+              className="font-medium text-[#0F1633] hover:underline cursor-pointer"
+            >
+              Test duplicate (+260 97 555 0199)
+            </button>
+          </div>
         </div>
 
-        {/* Inline OTP Confirmation for Changed Phone */}
-        {verifyingNewPhone && (
-          <div className="rounded-[14px] bg-[#E8FAF3] p-4 space-y-3">
-            <div className="text-[12.5px] font-semibold text-[#0F1633]">
-              Verify {nextFormattedPhone}
+        {/* Duplicate Number Protection & Transfer / Recovery Options */}
+        {duplicateCandidate && (
+          <div
+            role="alert"
+            className="rounded-[16px] border border-[#FCD34D] bg-[#FFFBEB] p-4 space-y-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="text-[13.5px] font-semibold text-[#0F1633]">
+                  This number is already associated with another Zavii account
+                </div>
+                <p className="text-[12px] text-[#4C5570] leading-relaxed">
+                  Each active verified phone number can belong to only one Zavii account. To protect account privacy, we cannot show details about the existing holder.
+                </p>
+                <p className="text-[12px] text-[#4C5570] leading-relaxed">
+                  The existing owner must confirm before{' '}
+                  <span className="font-semibold text-[#0F1633] tabular-nums">
+                    {duplicateCandidate}
+                  </span>{' '}
+                  can be transferred, or you can request separate account recovery if you lost access to your old account.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                maxLength={6}
-                value={otpInput}
-                onChange={(e) => setOtpInput(e.target.value)}
-                className="w-36 h-10 px-3 rounded-[10px] border border-[#DCE0EE] bg-white text-[14px] font-semibold tabular-nums text-[#0F1633]"
-              />
-              <button
-                type="button"
-                onClick={handleVerifyNewPhoneOtp}
-                className="px-4 h-10 rounded-[10px] bg-[#0F1633] text-white text-[12.5px] font-semibold cursor-pointer"
-              >
-                Confirm OTP
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setVerifyingNewPhone(false);
-                  setPrimaryDigits(session.phone.replace(/^\+260\s*/, ''));
-                }}
-                className="text-[12px] text-[#6E758A] hover:text-[#0F1633] px-2 cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
+
+            {!showRecoveryForm ? (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleRequestTransfer}
+                  className="px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  Request number transfer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRecoveryForm(true)}
+                  className="px-4 py-2 rounded-full bg-white border border-[#DCE0EE] hover:border-[#0F1633] text-[#0F1633] text-[12px] font-medium cursor-pointer"
+                >
+                  Lost access to old account? Recover access
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-[12px] bg-white border border-[#E7EAF2] p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12.5px] font-semibold text-[#0F1633]">
+                    Separate account recovery request
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowRecoveryForm(false)}
+                    className="text-[11.5px] text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+                  >
+                    Back
+                  </button>
+                </div>
+                <p className="text-[11.5px] text-[#6E758A]">
+                  Use this only if you previously verified {duplicateCandidate} and can no longer sign in to that Google account.
+                </p>
+                <select
+                  value={recoveryReason}
+                  onChange={(e) =>
+                    setRecoveryReason(
+                      e.target.value as 'lost-google' | 'changed-email' | 'recycled-number'
+                    )
+                  }
+                  className="w-full h-10 px-3 rounded-[10px] border border-[#DCE0EE] bg-[#F9FAFC] text-[12.5px] text-[#0F1633]"
+                >
+                  <option value="lost-google">Lost access to previous Google account</option>
+                  <option value="changed-email">Changed primary Google email</option>
+                  <option value="recycled-number">Newly issued / recycled mobile number</option>
+                </select>
+                <textarea
+                  rows={2}
+                  value={recoveryNotes}
+                  onChange={(e) => setRecoveryNotes(e.target.value)}
+                  placeholder="Optional details to help our support team review..."
+                  className="w-full p-2.5 rounded-[10px] border border-[#DCE0EE] bg-[#F9FAFC] text-[12px] text-[#0F1633]"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={handleSubmitRecovery}
+                    className="px-4 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
+                  >
+                    Submit recovery request
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -757,43 +1175,6 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
             placeholder="+260 96 ..."
             className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633] focus:bg-white"
           />
-        </div>
-
-        {/* Email */}
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-[11.5px] font-medium text-[#0F1633]">
-              Email address
-            </label>
-            <StatusBadge status={email.trim() ? profile.emailStatus : 'Not started'} />
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Mail className="w-4 h-4 text-[#8E95A8] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full h-11 pl-10 pr-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
-              />
-            </div>
-            {email.trim() && profile.emailStatus !== 'Verified' && (
-              <button
-                type="button"
-                onClick={() =>
-                  onSave(
-                    { email: email.trim() },
-                    { emailStatus: 'Verified' },
-                    'Email address verified.'
-                  )
-                }
-                className="px-3.5 h-11 rounded-[12px] border border-[#0F1633] text-[12px] font-semibold text-[#0F1633] hover:bg-[#F3F5F8] cursor-pointer shrink-0"
-              >
-                Verify email
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Preferred Contact Method */}
@@ -823,8 +1204,15 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
         <div className="rounded-[12px] bg-[#F3F5F8] p-3.5 flex items-start gap-2.5">
           <Lock className="w-4 h-4 text-[#0F1633] shrink-0 mt-0.5" />
           <p className="text-[11.5px] text-[#6E758A] leading-relaxed">
-            Your personal phone number and email are never published publicly. They are only shared after an offer is accepted and terms are agreed.
+            Your phone number and email are never published publicly on requests, offers, or search results. Direct contact is only revealed after an offer is accepted and a connection is established.
           </p>
+        </div>
+
+        <div className="rounded-[12px] bg-[#F8F9FC] border border-[#E7EAF2] px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-[#6E758A]">
+          <Info className="w-3.5 h-3.5 text-[#0F1633] shrink-0 mt-0.5" />
+          <span>
+            Prototype notice: Phone numbers entered here are saved as Pending verification. Real SMS verification and ownership transfer approvals activate in Phase 2.
+          </span>
         </div>
 
         {error && <InlineErrorAlert message={error} />}
@@ -838,8 +1226,8 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             {saving
               ? 'Saving...'
-              : phoneChanged
-              ? 'Verify & save phone'
+              : phoneChanged && formattedNextPhone
+              ? 'Save phone number'
               : 'Save contact details'}
           </button>
         </div>

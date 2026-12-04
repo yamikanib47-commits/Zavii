@@ -37,6 +37,7 @@ interface LandingPageProps {
   onExploreOpportunities: () => void;
   onInspectOpportunity: (opportunity: OpportunityRequest) => void;
   onOpenLogin: () => void;
+  onOpenSignUp?: () => void;
   onOpenAdmin?: () => void;
 }
 
@@ -166,6 +167,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onExploreOpportunities,
   onInspectOpportunity,
   onOpenLogin,
+  onOpenSignUp,
   onOpenAdmin,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -389,16 +391,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
             </nav>
 
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handlePrimaryHeaderCta}
-                className="hidden md:inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-              >
-                {isWaitlist
-                  ? activeContent.hero.waitlistCta
-                  : activeContent.hero.liveCta}
-              </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              {isWaitlist ? (
+                <button
+                  type="button"
+                  onClick={handlePrimaryHeaderCta}
+                  className="hidden md:inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  {activeContent.hero.waitlistCta}
+                </button>
+              ) : (
+                <div className="hidden md:flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onOpenLogin}
+                    className="px-4 py-2 rounded-full text-[13px] font-semibold text-[#4C5570] hover:text-[#0F1633] hover:bg-[#F3F5F8] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  >
+                    Log in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenSignUp || onOpenLogin}
+                    className="inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  >
+                    Create account
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"
@@ -450,26 +469,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   FAQs
                 </button>
                 <div className="pt-2 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={handlePrimaryHeaderCta}
-                    className="w-full h-11 rounded-full bg-[#0F1633] text-white text-[14px] font-semibold cursor-pointer"
-                  >
-                    {isWaitlist
-                      ? activeContent.hero.waitlistCta
-                      : activeContent.hero.liveCta}
-                  </button>
-                  {!isWaitlist && (
+                  {isWaitlist ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setMobileMenuOpen(false);
-                        onOpenLogin();
-                      }}
-                      className="w-full h-11 rounded-full bg-white border border-[#DCE0EE] text-[#0F1633] text-[14px] font-medium cursor-pointer"
+                      onClick={handlePrimaryHeaderCta}
+                      className="w-full h-11 rounded-full bg-[#0F1633] text-white text-[14px] font-semibold cursor-pointer"
                     >
-                      Sign in
+                      {activeContent.hero.waitlistCta}
                     </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          (onOpenSignUp || onOpenLogin)();
+                        }}
+                        className="w-full h-11 rounded-full bg-[#0F1633] text-white text-[14px] font-semibold cursor-pointer"
+                      >
+                        Create account
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMenuOpen(false);
+                          onOpenLogin();
+                        }}
+                        className="w-full h-11 rounded-full bg-white border border-[#DCE0EE] text-[#0F1633] text-[14px] font-semibold cursor-pointer"
+                      >
+                        Log in
+                      </button>
+                    </>
                   )}
                 </div>
               </motion.div>
@@ -577,7 +607,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {!isWaitlist && (
                 <motion.div
                   variants={heroItemVariants}
-                  className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[13px] text-[#4C5570]"
+                  className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[13px] text-[#4C5570]"
                 >
                   <button
                     type="button"
@@ -601,10 +631,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                   <button
                     type="button"
+                    onClick={onOpenSignUp || onOpenLogin}
+                    className="hover:text-[#0F1633] font-semibold text-[#0E7A50] cursor-pointer"
+                  >
+                    Create account
+                  </button>
+                  <span aria-hidden="true" className="text-[#CBD1E1]">
+                    ·
+                  </span>
+                  <button
+                    type="button"
                     onClick={onOpenLogin}
                     className="hover:text-[#0F1633] font-semibold text-[#0F1633] cursor-pointer"
                   >
-                    Sign in
+                    Log in
                   </button>
                 </motion.div>
               )}

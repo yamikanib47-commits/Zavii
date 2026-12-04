@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronDown,
 } from 'lucide-react';
 import { ZaviiLogo } from './ZaviiLogo';
@@ -19,6 +20,12 @@ import {
 } from './feedback/ActionFeedback';
 import { LegalConsentChecklist } from './legal/LegalDocumentModal';
 import { useLegal } from '../context/LegalContext';
+import { InlineAccountConnector } from './auth/InlineAccountConnector';
+import {
+  formatZambianLocalDigits,
+  isValidZambianMobileDigits,
+  normalizeZambianMobileDigits,
+} from '../utils/phoneValidation';
 
 interface BuyerRequestFlowProps {
   existingSession?: AuthSession | null;
@@ -72,26 +79,44 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
       ? existingSession.phone.replace(/^\+260\s*/, '')
       : '',
     preferredContact: existingSession?.preferredContact || 'WhatsApp',
+    googleEmail: existingSession?.email || '',
+    authProvider: existingSession?.authProvider || 'google',
   });
 
-  const [otp, setOtp] = useState<string[]>(['4', '8', '2', '9', '1', '3']);
-  const [resendSent, setResendSent] = useState(false);
+  const [googleLinked, setGoogleLinked] = useState<boolean>(isRegistered);
+  const [googleEmail, setGoogleEmail] = useState<string>(
+    existingSession?.email || ''
+  );
+  const [authProvider, setAuthProvider] = useState<'email' | 'google'>(
+    existingSession?.authProvider || 'google'
+  );
   // Mandatory un-preselected "Before you submit" checkboxes
   const [consentAccuracy, setConsentAccuracy] = useState(false);
   const [consentTermsPrivacy, setConsentTermsPrivacy] = useState(false);
   const [consentRoleUnderstood, setConsentRoleUnderstood] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [contactError, setContactError] = useState<string | null>(null);
-  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
   const { requestConfirmation, closeAll } = useActionFeedback();
   const { documents, openDocument } = useLegal();
 
   const totalSegments = isRegistered ? 5 : 6;
   const formattedPhone = `+260 ${draft.phoneDigits.trim() || '97 123 4567'}`;
 
+  const handleAccountConnect = (email: string, provider: 'email' | 'google') => {
+    setConsentError(null);
+    setGoogleEmail(email);
+    setAuthProvider(provider);
+    setGoogleLinked(true);
+    setDraft((prev) => ({
+      ...prev,
+      googleEmail: email,
+      authProvider: provider,
+    }));
+  };
+
   const confirmPublishRequest = () => {
-    if (!isRegistered && otp.join('').length < 6) {
-      setConsentError('Enter the full 6-digit phone verification code.');
+    if (!isRegistered && !googleLinked) {
+      setConsentError('Please sign in with email or Google before submitting your request.');
       return;
     }
     if (!consentAccuracy || !consentTermsPrivacy || !consentRoleUnderstood) {
@@ -127,12 +152,11 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
             body: JSON.stringify({
               fullName: draft.fullName.trim() || 'Guest Buyer',
               phone: formattedPhone,
-              otpCode: otp.join(''),
               direction: 'buyer',
               vehicleTitle: `${draft.makeModel} wanted`,
               location: draft.city,
               amount: draft.budgetAmount,
-              isRegisteredSession: isRegistered,
+              isRegisteredSession: isRegistered || googleLinked,
               accuracyConfirmed: consentAccuracy,
               termsAndPrivacyAccepted: consentTermsPrivacy,
               platformRoleUnderstood: consentRoleUnderstood,
@@ -149,7 +173,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
               errorTitle: 'Submission blocked',
               errorMessage:
                 data.error ||
-                'Required phone verification or legal confirmations were not valid.',
+                'Required sign-in or legal confirmations were not valid.',
             };
           }
         } catch {
@@ -185,22 +209,6 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
         };
       },
     });
-  };
-
-  const handleOtpChange = (index: number, val: string) => {
-    const clean = val.replace(/\D/g, '').slice(-1);
-    const next = [...otp];
-    next[index] = clean;
-    setOtp(next);
-    if (clean && index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
   };
 
   const getEyebrow = () => {
@@ -243,13 +251,13 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                 The right car starts with the right people.
               </h2>
               <p className="text-[12.5px] text-white/70 leading-relaxed mt-3">
-                Tell us what you need first. Only verify your phone when you&apos;re ready to publish your request.
+                Tell us what you need first. Only sign in with Google when you&apos;re ready to publish your request.
               </p>
 
               <ol className="mt-7 space-y-3.5 text-[12px] text-white/90">
                 {[
                   ['01', 'Describe your vehicle & budget'],
-                  ['02', 'Verify your phone on submission'],
+                  ['02', 'Sign in with Google on submission'],
                   ['03', 'Compare relevant offers'],
                   ['04', 'Accept an offer & agree terms'],
                   ['05', 'Connect & track progress'],
@@ -273,7 +281,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
             </div>
 
             <div className="pt-5 border-t border-white/10 text-[11px] text-white/55">
-              No password needed to request a vehicle.
+              Google handles your sign-in. Your phone stays private contact info.
             </div>
           </aside>
 
@@ -651,21 +659,27 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
               </form>
             )}
 
-            {/* STEP 4: CONTACT INFORMATION (Name asked ONCE, no password) */}
+            {/* STEP 4: CONTACT INFORMATION (Profile contact info, never login) */}
             {step === 4 && (
               <form
                 noValidate
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const digits = draft.phoneDigits.replace(/\D/g, '');
+                  const localDigits = normalizeZambianMobileDigits(draft.phoneDigits);
                   if (draft.fullName.trim().length < 2) {
                     setContactError('Please enter your full name.');
                     return;
                   }
-                  if (digits.length < 9 || digits.length > 12) {
-                    setContactError('Enter a valid 9-digit Zambian mobile number.');
+                  if (!isValidZambianMobileDigits(localDigits)) {
+                    setContactError(
+                      'Enter a valid 9-digit Zambian mobile number (e.g. 97 123 4567).'
+                    );
                     return;
                   }
+                  setDraft((prev) => ({
+                    ...prev,
+                    phoneDigits: formatZambianLocalDigits(localDigits),
+                  }));
                   setContactError(null);
                   setStep(5);
                 }}
@@ -673,10 +687,10 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
               >
                 <div>
                   <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#0F1633]">
-                    Where should we send offers?
+                    Where should agents reach you?
                   </h1>
                   <p className="text-[12.5px] text-[#6E758A] mt-1">
-                    Just your contact details so verified agents can respond. No password required.
+                    Contact details are saved as pending verification and kept private until you accept an offer.
                   </p>
                 </div>
 
@@ -698,7 +712,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
 
                 <div>
                   <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
-                    Phone number
+                    Contact phone number
                   </label>
                   <div className="flex items-center h-11 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] focus-within:border-[#0F1633] focus-within:bg-white overflow-hidden">
                     <span className="px-3 text-[12px] font-medium text-[#6E758A] border-r border-[#DCE0EE] h-full flex items-center shrink-0">
@@ -716,7 +730,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                     />
                   </div>
                   <p className="text-[10.5px] text-[#8E95A8] mt-1">
-                    Kept private until you choose to accept an agent&apos;s offer.
+                    Used only for agreed connections — never used to sign in.
                   </p>
                 </div>
 
@@ -786,7 +800,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                   <p className="text-[12.5px] text-[#6E758A] mt-1">
                     {isRegistered
                       ? 'Confirm your details to publish this request.'
-                      : 'Check your details before verifying your phone number to submit.'}
+                      : 'Check your details, then continue with Google to publish your request.'}
                   </p>
                 </div>
 
@@ -927,7 +941,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                   onClick={() => (isRegistered ? confirmPublishRequest() : setStep(6))}
                   className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  {isRegistered ? 'Submit request' : 'Verify phone & submit request'}
+                  {isRegistered ? 'Submit request' : 'Continue to sign in'}
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -944,7 +958,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
               </div>
             )}
 
-            {/* STEP 6: PHONE OTP VERIFICATION (Guests only) */}
+            {/* STEP 6: GOOGLE OAUTH SIGN-IN (Guests only) */}
             {step === 6 && (
               <form
                 onSubmit={(e) => {
@@ -955,66 +969,41 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
               >
                 <div>
                   <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[#0F1633]">
-                    Verify your number to submit.
+                    Sign in to submit.
                   </h1>
                   <p className="text-[12.5px] text-[#6E758A] mt-1">
-                    Enter the 6-digit code sent to{' '}
+                    Create or sign in to your Zavii account. Your contact number{' '}
                     <span className="text-[#0F1633] font-medium tabular-nums">
                       {formattedPhone}
                     </span>{' '}
-                    so we can publish your request and notify you when offers arrive.
+                    stays private until you accept an offer.
                   </p>
                 </div>
 
-                <div>
-                  <label className="block text-[11.5px] font-medium text-[#0F1633] mb-2">
-                    Verification code
-                  </label>
-                  <div className="grid grid-cols-6 gap-2">
-                    {otp.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => {
-                          otpRefs.current[idx] = el;
-                        }}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="h-12 rounded-[12px] border border-[#DCE0EE] focus:border-[#0F1633] bg-white text-center text-[17px] font-semibold text-[#0F1633] tabular-nums focus:outline-none"
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-[12px] bg-[#E8FAF3] p-3.5">
-                  <div className="text-[11.5px] font-semibold text-[#0F1633]">
-                    Lightweight account created automatically
-                  </div>
-                  <p className="text-[11.5px] text-[#4C5B63] mt-0.5 leading-relaxed">
-                    No password needed. Your verified phone number lets you view, compare, and accept offers safely.
-                  </p>
-                </div>
+                <InlineAccountConnector
+                  isConnected={googleLinked}
+                  connectedEmail={googleEmail}
+                  connectedProvider={authProvider}
+                  defaultEmail={googleEmail}
+                  onConnect={handleAccountConnect}
+                  onDisconnect={() => {
+                    setGoogleLinked(false);
+                    setGoogleEmail('');
+                  }}
+                  connectButtonLabel="Create account & continue"
+                />
 
                 <div className="flex items-center justify-between text-[12px]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResendSent(true);
-                      setTimeout(() => setResendSent(false), 2500);
-                    }}
-                    className="font-medium text-[#0F1633] hover:underline cursor-pointer"
-                  >
-                    {resendSent ? 'New code sent' : 'Resend code'}
-                  </button>
+                  <span className="text-[#6E758A]">
+                    Contact phone status:{' '}
+                    <span className="font-medium text-[#B45309]">Pending verification</span>
+                  </span>
                   <button
                     type="button"
                     onClick={() => setStep(4)}
                     className="font-medium text-[#0F1633] hover:underline cursor-pointer"
                   >
-                    Change phone number
+                    Edit phone number
                   </button>
                 </div>
 
@@ -1090,7 +1079,7 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                   type="submit"
                   className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
-                  Verify &amp; submit request
+                  Submit request
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -1120,8 +1109,11 @@ export const BuyerRequestFlow: React.FC<BuyerRequestFlowProps> = ({
                     summaryTitle: `${draft.makeModel} wanted`,
                     summarySubtitle: `${draft.yearFrom} · ${formattedPhone} · ${draft.city}`,
                     details: [
-                      { label: 'Timeframe', value: draft.timeframeDays },
-                      { label: 'Account status', value: 'Phone verified', highlight: true },
+                      {
+                        label: 'Sign-in method',
+                        value: authProvider === 'google' ? 'Google account' : 'Email & password',
+                      },
+                      { label: 'Contact status', value: 'Pending verification', highlight: true },
                     ],
                     primaryLabel: 'Open Buyer Dashboard',
                     onPrimary: () => onComplete(draft),

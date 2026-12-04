@@ -16,7 +16,7 @@ import {
   ProfileStateData,
   WalletTransaction,
 } from '../../types/leads';
-import { StatusBadge } from './ProfileSectionsPrimary';
+import { PhoneStatusPill, StatusBadge } from './ProfileSectionsPrimary';
 import { useActionFeedback } from '../feedback/ActionFeedback';
 import { EmptyStateCard, InlineErrorAlert } from '../feedback/StatePrimitives';
 
@@ -220,7 +220,6 @@ export const AgentProfessionalSection: React.FC<AgentProfessionalProps> = ({
                 ['showDescription', 'Show professional description & showroom note'],
                 ['showExperience', 'Show years of experience badge'],
                 ['showServiceAreas', 'Show Zambian cities covered'],
-                ['showDirectPhone', 'Allow phone display prior to connection (not recommended)'],
               ] as const
             ).map(([key, label]) => {
               const checked = publicFields[key];
@@ -337,9 +336,7 @@ export const AgentProfessionalSection: React.FC<AgentProfessionalProps> = ({
 
               <div className="pt-2 border-t border-[#E7EAF2] text-[11.5px] text-[#6E758A] flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" />
-                {publicFields.showDirectPhone
-                  ? session.phone
-                  : 'Direct phone & NRC documents remain private until an offer is accepted.'}
+                Direct phone &amp; NRC documents remain private until an offer is mutually accepted and a connection is established.
               </div>
             </div>
           </div>
@@ -592,21 +589,35 @@ export const VerificationCentreSection: React.FC<VerificationCentreProps> = ({
           />
         )}
 
-        {/* 1. Phone Verification */}
+        {/* 1. Contact Phone Verification */}
         <div className="rounded-[16px] border border-[#E7EAF2] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-semibold text-[#0F1633]">
-                Phone verification
+                Contact phone verification
               </span>
-              <StatusBadge status={profile.phoneStatus} />
+              <PhoneStatusPill status={profile.phoneVerificationStatus} />
             </div>
             <p className="text-[12.5px] text-[#6E758A] mt-1 tabular-nums">
-              {session.phone} verified via SMS one-time passcode.
+              {profile.phoneVerificationStatus === 'not_added'
+                ? 'No contact phone number added yet.'
+                : profile.phoneVerificationStatus === 'pending_verification'
+                ? `${session.phone} saved as profile contact info. Verification activates in Phase 2.`
+                : `${session.phone} confirmed as your active contact number.`}
             </p>
           </div>
-          <span className="text-[12px] font-semibold text-[#118C5B] shrink-0">
-            Completed
+          <span
+            className={`text-[12px] font-semibold shrink-0 ${
+              profile.phoneVerificationStatus === 'verified'
+                ? 'text-[#118C5B]'
+                : 'text-[#6E758A]'
+            }`}
+          >
+            {profile.phoneVerificationStatus === 'verified'
+              ? 'Completed'
+              : profile.phoneVerificationStatus === 'pending_verification'
+              ? 'Phase 2 check'
+              : 'Not added'}
           </span>
         </div>
 

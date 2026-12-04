@@ -7,7 +7,6 @@ import {
   ShieldCheck,
   Clock,
   Gem,
-  Loader2,
 } from 'lucide-react';
 import {
   OpportunityRequest,
@@ -18,6 +17,7 @@ import {
 import { ZAMBIAN_CITIES } from '../data/leads';
 import { useActionFeedback } from './feedback/ActionFeedback';
 import { InlineErrorAlert } from './feedback/StatePrimitives';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface ModalShellProps {
   title: string;
@@ -460,71 +460,149 @@ export const ZaviiProModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 /* Sign In Modal                                                              */
 /* -------------------------------------------------------------------------- */
 interface SignInModalProps {
-  onSignedIn: (phoneOrEmail: string) => void;
+  onSignedIn: (email: string, provider?: 'email' | 'google') => void;
+  onStartSignUp?: () => void;
   onClose: () => void;
 }
 
-export const SignInModal: React.FC<SignInModalProps> = ({ onSignedIn, onClose }) => {
-  const [contact, setContact] = useState('+260 97 ');
+export const SignInModal: React.FC<SignInModalProps> = ({
+  onSignedIn,
+  onStartSignUp,
+  onClose,
+}) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = contact.trim();
-    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
-    const digits = trimmed.replace(/\D/g, '');
-    if (!isEmail && (digits.length < 9 || digits.length > 15)) {
-      setError('Enter a valid +260 phone number or email address.');
+    setError(null);
+    if (!email.trim() || !email.includes('@')) {
+      setError('Enter a valid email address.');
       return;
     }
+    if (!password) {
+      setError('Enter your password to log in.');
+      return;
+    }
+    setIsEmailSubmitting(true);
+    // PHASE 2 (Zo): Connect Clerk email/password session flow.
+    await new Promise((r) => setTimeout(r, 340));
+    setIsEmailSubmitting(false);
+    if (password === 'wrongpass') {
+      setError('Incorrect email or password. Try again.');
+      return;
+    }
+    onSignedIn(email.trim().toLowerCase(), 'email');
+    onClose();
+  };
+
+  const handleGoogleSignIn = async (simulateError = false) => {
     setError(null);
-    setIsSubmitting(true);
-    await new Promise((r) => setTimeout(r, 260));
-    setIsSubmitting(false);
-    onSignedIn(trimmed);
+    setIsGoogleSubmitting(true);
+    // PHASE 2 (Zo): Connect Clerk + Google OAuth session flow.
+    await new Promise((r) => setTimeout(r, 340));
+    setIsGoogleSubmitting(false);
+    if (simulateError) {
+      setError('Google sign-in could not complete. Check your connection and try again.');
+      return;
+    }
+    onSignedIn('mwansa.auto@gmail.com', 'google');
     onClose();
   };
 
   return (
-    <ModalShell title="Sign in to ZAVII" onClose={onClose}>
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <p className="text-[13px] text-[#6E758A]">
-          Enter your +260 phone number or agent email to manage offers and connections.
+    <ModalShell title="Welcome back." onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-[13px] text-[#6E758A] leading-relaxed">
+          Good to see you again. Sign in to continue where you left off.
         </p>
-        <div>
-          <label className="block text-[12px] font-medium text-[#0F1633] mb-1.5">
-            Phone number or email
-          </label>
+
+        <form noValidate onSubmit={handleEmailSignIn} className="space-y-3">
           <input
-            type="text"
-            placeholder="+260 97 123 4567"
-            value={contact}
+            type="email"
+            value={email}
             onChange={(e) => {
-              setContact(e.target.value);
+              setEmail(e.target.value);
               if (error) setError(null);
             }}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-[#DCE0EE] text-[14px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
+            placeholder="Email"
+            aria-label="Email"
+            className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
           />
-        </div>
-        {error && (
-          <InlineErrorAlert message={error} onDismiss={() => setError(null)} />
-        )}
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full py-3 rounded-full bg-[#0F1633] text-white text-[13.5px] font-medium hover:bg-[#1B254F] disabled:opacity-65 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Signing in...
-            </>
-          ) : (
-            'Continue'
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (error) setError(null);
+            }}
+            placeholder="Password"
+            aria-label="Password"
+            className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
+          />
+          {error && (
+            <InlineErrorAlert
+              message={error}
+              actionLabel="Try again"
+              onAction={() => handleGoogleSignIn(false)}
+              onDismiss={() => setError(null)}
+            />
           )}
-        </button>
-      </form>
+          <button
+            type="submit"
+            disabled={isEmailSubmitting || isGoogleSubmitting}
+            className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-65"
+          >
+            {isEmailSubmitting ? 'Signing in...' : 'Log In'}
+          </button>
+        </form>
+
+        <div className="flex items-center gap-3">
+          <div className="h-px flex-1 bg-[#E7EAF2]" />
+          <span className="text-[11.5px] font-medium text-[#8E95A8]">or</span>
+          <div className="h-px flex-1 bg-[#E7EAF2]" />
+        </div>
+
+        <GoogleSignInButton
+          onClick={() => handleGoogleSignIn(false)}
+          loading={isGoogleSubmitting}
+          disabled={isEmailSubmitting}
+        />
+
+        {onStartSignUp && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onStartSignUp();
+            }}
+            className="w-full h-11 rounded-[12px] bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+          >
+            Create an account
+          </button>
+        )}
+
+        <div className="flex items-center justify-between pt-1 text-[12px]">
+          <button
+            type="button"
+            disabled={isGoogleSubmitting}
+            onClick={() => handleGoogleSignIn(true)}
+            className="text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+          >
+            Preview sign-in error
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="font-medium text-[#0F1633] hover:underline cursor-pointer"
+          >
+            Return
+          </button>
+        </div>
+      </div>
     </ModalShell>
   );
 };

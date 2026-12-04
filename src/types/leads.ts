@@ -193,6 +193,8 @@ export interface SearchCriteria {
 
 export type UserRole = 'buyer' | 'seller' | 'agent';
 
+export type UserInterest = 'buyer' | 'seller' | 'agent';
+
 export type AgentApprovalStatus = 'none' | 'pending' | 'approved';
 
 export type AccountRestrictionStatus =
@@ -201,11 +203,33 @@ export type AccountRestrictionStatus =
   | 'restricted'
   | 'suspended';
 
+export type PhoneVerificationStatus =
+  | 'not_added'
+  | 'pending_verification'
+  | 'verified';
+
+export type PhoneTransferStatus =
+  | 'none'
+  | 'pending_transfer_review'
+  | 'recovery_requested'
+  | 'incoming_request'
+  | 'approved'
+  | 'rejected'
+  | 'reported';
+
 export interface AuthSession {
   isAuthenticated: boolean;
   role: UserRole;
+  interests?: UserInterest[];
+  authProvider?: 'email' | 'google';
+  emailVerified?: boolean;
+  isNewUser?: boolean;
   fullName: string;
   phone: string;
+  phoneVerificationStatus?: PhoneVerificationStatus;
+  phoneUpdatedAt?: string;
+  phoneTransferStatus?: PhoneTransferStatus;
+  pendingPhoneCandidate?: string;
   city: Exclude<ZambianCity, 'All Zambia'>;
   preferredContact: 'WhatsApp' | 'Phone call';
   email?: string;
@@ -231,6 +255,8 @@ export interface BuyerRequestDraft {
   fullName: string;
   phoneDigits: string;
   preferredContact: 'WhatsApp' | 'Phone call';
+  googleEmail?: string;
+  authProvider?: 'email' | 'google';
 }
 
 export interface SellerRequestDraft {
@@ -249,6 +275,8 @@ export interface SellerRequestDraft {
   fullName: string;
   phoneDigits: string;
   preferredContact: 'WhatsApp' | 'Phone call';
+  googleEmail?: string;
+  authProvider?: 'email' | 'google';
 }
 
 export type ConsumerOfferStatus =
@@ -382,6 +410,13 @@ export interface ProfileStateData {
   language: 'English' | 'Bemba' | 'Nyanja';
   altPhone: string;
   phoneStatus: VerificationStatus;
+  phoneVerificationStatus: PhoneVerificationStatus;
+  phoneUpdatedAt?: string;
+  phoneTransferStatus: PhoneTransferStatus;
+  pendingPhoneCandidate?: string;
+  incomingTransferPhone?: string;
+  incomingTransferRequestedAt?: string;
+  recoveryCaseRef?: string;
   emailStatus: VerificationStatus;
   preferredContact: 'WhatsApp' | 'Phone call' | 'SMS';
   createdAt: string;
@@ -460,6 +495,7 @@ export type NotificationEventType =
   | 'membership_activated'
   | 'membership_expiring'
   | 'verification_update'
+  | 'phone_transfer_request'
   | 'security_alert'
   | 'platform_announcement';
 

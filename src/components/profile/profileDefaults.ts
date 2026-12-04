@@ -24,81 +24,106 @@ export const ZAMBIAN_PROVINCES = [
   'North-Western Province',
 ];
 
-export const createInitialProfileState = (session: AuthSession): ProfileStateData => ({
-  displayName: session.fullName.split(' ')[0] || session.fullName,
-  avatarUrl: null,
-  province: CITY_TO_PROVINCE[session.city] || 'Lusaka Province',
-  language: 'English',
-  altPhone: '',
-  phoneStatus: 'Verified',
-  emailStatus: session.email ? 'Verified' : 'Not started',
-  preferredContact: session.preferredContact,
-  createdAt: 'November 2026',
-  // Buyer preferences
-  buyerBrands: ['Toyota', 'Honda', 'Mazda'],
-  buyerTypes: ['Saloon', 'SUV / 4x4'],
-  buyerLocations: [session.city],
-  buyerBudgetRange: 'K100k – K200k',
-  // Seller info
-  sellerType: 'owner',
-  // Agent professional info
-  businessName: session.businessName || 'Mwansa Auto Connect',
-  businessType: 'Independent agent',
-  yearsExperience: '3–5 years',
-  professionalBio:
-    'Independent Zambian vehicle sourcing and sales specialist helping buyers inspect duty-paid vehicles with clean ZRA and RTSA documentation.',
-  dealershipInfo: 'Showroom viewing appointments in Kabulonga & Woodlands, Lusaka.',
-  agentBrands: ['Toyota', 'Honda', 'Mazda', 'Nissan'],
-  agentCategories: ['Saloons', 'SUVs', 'Hatchbacks'],
-  agentVehicleTypes: ['Personal vehicles', '4x4 & Bakkies', 'Hybrid / Electric'],
-  serviceAreas: ['Lusaka', 'Kitwe', 'Ndola'],
-  publicFields: {
-    showBusinessName: true,
-    showDescription: true,
-    showExperience: true,
-    showServiceAreas: true,
-    showDirectPhone: false,
-  },
-  // Verification statuses
-  idVerificationStatus: session.role === 'agent' ? 'Verified' : 'Not started',
-  idDocumentLabel: session.role === 'agent' ? 'NRC-DEMO-101 · Verified' : '',
-  businessVerificationStatus:
-    session.role === 'agent' ? 'Action required' : 'Not started',
-  businessDocumentLabel:
-    session.role === 'agent'
-      ? 'PACRA printout missing stamp — please resubmit'
-      : '',
-  // Security & Privacy
-  biometricLogin: true,
-  profileVisibility: 'Visible to verified matches',
-  notifications: {
-    marketplace: {
-      newOffers: true,
-      offerAcceptance: true,
-      offerRejection: true,
-      requestUpdates: true,
-      connectionUpdates: true,
+export const SIMULATED_CLAIMED_ZAMBIAN_PHONES: string[] = [
+  '975550199',
+  '965550188',
+  '955550177',
+];
+
+export const createInitialProfileState = (session: AuthSession): ProfileStateData => {
+  const hasPhone = Boolean(session.phone.trim());
+  const derivedPhoneVerificationStatus =
+    session.phoneVerificationStatus || (hasPhone ? 'verified' : 'not_added');
+  const mappedPhoneStatus =
+    derivedPhoneVerificationStatus === 'verified'
+      ? 'Verified'
+      : derivedPhoneVerificationStatus === 'pending_verification'
+      ? 'Under review'
+      : 'Not started';
+
+  return {
+    displayName: session.fullName.split(' ')[0] || session.fullName,
+    avatarUrl: null,
+    province: CITY_TO_PROVINCE[session.city] || 'Lusaka Province',
+    language: 'English',
+    altPhone: '',
+    phoneStatus: mappedPhoneStatus,
+    phoneVerificationStatus: derivedPhoneVerificationStatus,
+    phoneUpdatedAt:
+      session.phoneUpdatedAt || (hasPhone ? 'November 2026' : undefined),
+    phoneTransferStatus: session.phoneTransferStatus || 'none',
+    pendingPhoneCandidate: session.pendingPhoneCandidate,
+    incomingTransferPhone: hasPhone ? session.phone : undefined,
+    incomingTransferRequestedAt: undefined,
+    emailStatus: session.email || session.emailVerified ? 'Verified' : 'Not started',
+    preferredContact: session.preferredContact,
+    createdAt: 'November 2026',
+    // Buyer preferences
+    buyerBrands: ['Toyota', 'Honda', 'Mazda'],
+    buyerTypes: ['Saloon', 'SUV / 4x4'],
+    buyerLocations: [session.city],
+    buyerBudgetRange: 'K100k – K200k',
+    // Seller info
+    sellerType: 'owner',
+    // Agent professional info
+    businessName: session.businessName || 'Mwansa Auto Connect',
+    businessType: 'Independent agent',
+    yearsExperience: '3–5 years',
+    professionalBio:
+      'Independent Zambian vehicle sourcing and sales specialist helping buyers inspect duty-paid vehicles with clean ZRA and RTSA documentation.',
+    dealershipInfo: 'Showroom viewing appointments in Kabulonga & Woodlands, Lusaka.',
+    agentBrands: ['Toyota', 'Honda', 'Mazda', 'Nissan'],
+    agentCategories: ['Saloons', 'SUVs', 'Hatchbacks'],
+    agentVehicleTypes: ['Personal vehicles', '4x4 & Bakkies', 'Hybrid / Electric'],
+    serviceAreas: ['Lusaka', 'Kitwe', 'Ndola'],
+    publicFields: {
+      showBusinessName: true,
+      showDescription: true,
+      showExperience: true,
+      showServiceAreas: true,
+      showDirectPhone: false,
     },
-    connections: {
-      contactReminders: true,
-      meetingReminders: true,
-      progressConfirmations: true,
-      disputeUpdates: true,
+    // Verification statuses
+    idVerificationStatus: session.role === 'agent' ? 'Verified' : 'Not started',
+    idDocumentLabel: session.role === 'agent' ? 'NRC-DEMO-101 · Verified' : '',
+    businessVerificationStatus:
+      session.role === 'agent' ? 'Action required' : 'Not started',
+    businessDocumentLabel:
+      session.role === 'agent'
+        ? 'PACRA printout missing stamp — please resubmit'
+        : '',
+    // Security & Privacy
+    biometricLogin: true,
+    profileVisibility: 'Visible to verified matches',
+    notifications: {
+      marketplace: {
+        newOffers: true,
+        offerAcceptance: true,
+        offerRejection: true,
+        requestUpdates: true,
+        connectionUpdates: true,
+      },
+      connections: {
+        contactReminders: true,
+        meetingReminders: true,
+        progressConfirmations: true,
+        disputeUpdates: true,
+      },
+      account: {
+        loginAlerts: true,
+        verificationUpdates: true,
+        subscriptionRenewals: true,
+        paymentConfirmations: true,
+        promotionalUpdates: false,
+      },
+      channels: {
+        inApp: true,
+        email: Boolean(session.email),
+        whatsappSms: true,
+      },
     },
-    account: {
-      loginAlerts: true,
-      verificationUpdates: true,
-      subscriptionRenewals: true,
-      paymentConfirmations: true,
-      promotionalUpdates: false,
-    },
-    channels: {
-      inApp: true,
-      email: Boolean(session.email),
-      whatsappSms: true,
-    },
-  },
-});
+  };
+};
 
 export function calculateProfileCompletion(
   session: AuthSession,
@@ -106,9 +131,10 @@ export function calculateProfileCompletion(
 ): number {
   const checks: boolean[] = [
     Boolean(session.fullName.trim()),
-    Boolean(session.phone.trim()) && profile.phoneStatus === 'Verified',
+    Boolean(session.phone.trim()) &&
+      profile.phoneVerificationStatus === 'verified',
     Boolean(session.city),
-    Boolean(session.email?.trim()),
+    Boolean(session.email?.trim() || session.emailVerified),
     Boolean(profile.avatarUrl),
   ];
 

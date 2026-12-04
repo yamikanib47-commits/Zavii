@@ -42,6 +42,10 @@ import { SellerRequestFlow } from './components/SellerRequestFlow';
 import { AgentOnboardingFlow } from './components/AgentOnboardingFlow';
 import { ConsumerDashboard } from './components/ConsumerDashboard';
 import { ContextualAuthModal } from './components/ContextualAuthModal';
+import {
+  AuthExperience,
+  AuthExperienceMode,
+} from './components/auth/AuthExperience';
 import { ProfileHub } from './components/profile/ProfileHub';
 import { WalletView, WalletWorkspace } from './components/wallet/WalletWorkspace';
 import { OpportunityJourney } from './components/opportunities/OpportunityJourney';
@@ -79,6 +83,7 @@ import {
   SellerRequestDraft,
   SortOption,
   SourcingMethod,
+  UserInterest,
   WorkspaceTab,
   ZaviiNotification,
 } from './types/leads';
@@ -108,6 +113,10 @@ import { SubscriptionStatus } from './components/wallet/walletTypes';
 
 type AppView =
   | 'guest-home'
+  | 'auth-signup'
+  | 'auth-login'
+  | 'auth-forgot'
+  | 'auth-onboarding'
   | 'browse-opportunities'
   | 'find-car'
   | 'sell-car'
@@ -242,6 +251,9 @@ function ZaviiWorkspace({
     reason: ContextualAuthReason;
     targetOffer?: ConsumerOffer | null;
   } | null>(null);
+  const [authMode, setAuthMode] = useState<AuthExperienceMode>('login');
+  const [authReturnView, setAuthReturnView] = useState<AppView>('guest-home');
+  const [signupInterests, setSignupInterests] = useState<UserInterest[]>(['buyer']);
 
   // Shared Notifications & detail selections
   const [notifications, setNotifications] = useState<ZaviiNotification[]>(
@@ -567,11 +579,19 @@ function ZaviiWorkspace({
       setSession({
         isAuthenticated: true,
         role: 'buyer',
+        interests: ['buyer'],
+        authProvider: draft.authProvider || 'google',
+        emailVerified: true,
+        isNewUser: true,
         fullName: draft.fullName.trim() || 'ZAVII Buyer',
+        email: draft.googleEmail || 'chanda.buyer@gmail.com',
         phone,
+        phoneVerificationStatus: 'pending_verification',
+        phoneUpdatedAt: 'Just now',
         city: draft.city,
         preferredContact: draft.preferredContact,
         agentStatus: 'none',
+        accountStatus: 'active',
         profileCompleted: false,
       });
     }
@@ -640,11 +660,19 @@ function ZaviiWorkspace({
       setSession({
         isAuthenticated: true,
         role: 'seller',
+        interests: ['seller'],
+        authProvider: draft.authProvider || 'google',
+        emailVerified: true,
+        isNewUser: true,
         fullName: draft.fullName.trim() || 'ZAVII Seller',
+        email: draft.googleEmail || 'chanda.seller@gmail.com',
         phone,
+        phoneVerificationStatus: 'pending_verification',
+        phoneUpdatedAt: 'Just now',
         city: draft.city,
         preferredContact: draft.preferredContact,
         agentStatus: 'none',
+        accountStatus: 'active',
         profileCompleted: false,
       });
     }
@@ -997,11 +1025,37 @@ function ZaviiWorkspace({
     );
   };
 
-  const handleContextualAuthenticated = (nextSession: AuthSession) => {
-    const targetOffer = authPrompt?.targetOffer;
-    setSession(nextSession);
-    setAuthPrompt(null);
+  const syncViewWithAuthMode = (mode: AuthExperienceMode) => {
+    setAuthMode(mode);
+    if (mode === 'login') {
+      setView('auth-login');
+    } else if (mode === 'forgot-password') {
+      setView('auth-forgot');
+    } else if (mode === 'onboarding') {
+      setView('auth-onboarding');
+    } else {
+      setView('auth-signup');
+    }
+  };
 
+  const openAuthExperience = (
+    mode: AuthExperienceMode,
+    returnTo?: AppView
+  ) => {
+    const safeReturn: AppView =
+      returnTo ||
+      (view === 'browse-opportunities' || view === 'agent-apply'
+        ? view
+        : 'guest-home');
+    setAuthReturnView(safeReturn);
+    setAuthPrompt(null);
+    syncViewWithAuthMode(mode);
+  };
+
+  const routeAuthenticatedSession = (
+    nextSession: AuthSession,
+    targetOffer?: ConsumerOffer | null
+  ) => {
     if (nextSession.role === 'agent') {
       if (nextSession.agentStatus === 'approved') {
         setSignedInContact(nextSession.businessName || nextSession.fullName);
@@ -1009,7 +1063,7 @@ function ZaviiWorkspace({
         setView('agent-dashboard');
       } else {
         setPendingAgentSession(nextSession);
-        setAgentApplyStartStep(7);
+        setAgentApplyStartStep(nextSession.agentStatus === 'pending' ? 7 : 1);
         setView('agent-apply');
       }
       return;
@@ -1019,6 +1073,33 @@ function ZaviiWorkspace({
       handleAcceptConsumerOffer(targetOffer);
     }
     setView('consumer-dashboard');
+  };
+
+  const handleRegisteredNewUser = (nextSession: AuthSession) => {
+    setSession(nextSession);
+    if (nextSession.interests && nextSession.interests.length > 0) {
+      setSignupInterests(nextSession.interests);
+    }
+    syncViewWithAuthMode('onboarding');
+  };
+
+  const handleLoggedInReturningUser = (nextSession: AuthSession) => {
+    setSession(nextSession);
+    routeAuthenticatedSession(nextSession);
+  };
+
+  const handleContextualAuthenticated = (nextSession: AuthSession) => {
+    const targetOffer = authPrompt?.targetOffer;
+    setSession(nextSession);
+    setAuthPrompt(null);
+    if (nextSession.isNewUser) {
+      if (nextSession.interests && nextSession.interests.length > 0) {
+        setSignupInterests(nextSession.interests);
+      }
+      syncViewWithAuthMode('onboarding');
+      return;
+    }
+    routeAuthenticatedSession(nextSession, targetOffer);
   };
 
   const handleLogout = onLogout;
@@ -1730,6 +1811,7 @@ function ZaviiWorkspace({
           targetOffer={authPrompt.targetOffer}
           pendingAgentSession={pendingAgentSession}
           onAuthenticated={handleContextualAuthenticated}
+          onStartSignUp={() => openAuthExperience('signup-intent')}
           onStartBuyerRequest={() => setView('find-car')}
           onStartAgentApplication={() => {
             setAgentApplyStartStep(1);
@@ -1814,8 +1896,79 @@ function ZaviiWorkspace({
               setView('browse-opportunities');
             }
           }}
-          onOpenLogin={() => setAuthPrompt({ reason: 'login' })}
+          onOpenLogin={() => openAuthExperience('login', 'guest-home')}
+          onOpenSignUp={() => openAuthExperience('signup-intent', 'guest-home')}
           onOpenAdmin={() => setView('admin-dashboard')}
+        />
+        {sharedModals}
+      </>
+    );
+  }
+
+  if (
+    view === 'auth-signup' ||
+    view === 'auth-login' ||
+    view === 'auth-forgot' ||
+    view === 'auth-onboarding'
+  ) {
+    return (
+      <>
+        <AuthExperience
+          mode={authMode}
+          onChangeMode={syncViewWithAuthMode}
+          selectedInterests={signupInterests}
+          onChangeInterests={(next) => {
+            setSignupInterests(next);
+            setSession((prev) => (prev ? { ...prev, interests: next } : prev));
+          }}
+          session={session}
+          onBack={() => setView(authReturnView)}
+          onRegisteredNewUser={handleRegisteredNewUser}
+          onLoggedInReturningUser={handleLoggedInReturningUser}
+          onOnboardingChooseBuyer={() => {
+            setSession((prev) =>
+              prev ? { ...prev, role: 'buyer', interests: signupInterests } : prev
+            );
+            setView('find-car');
+          }}
+          onOnboardingChooseSeller={() => {
+            setSession((prev) =>
+              prev ? { ...prev, role: 'seller', interests: signupInterests } : prev
+            );
+            setView('sell-car');
+          }}
+          onOnboardingChooseAgent={() => {
+            setAgentApplyStartStep(1);
+            setView('agent-apply');
+          }}
+          onOnboardingOpenWorkspace={() => {
+            const prefersSeller =
+              signupInterests.includes('seller') &&
+              !signupInterests.includes('buyer');
+            const agentOnly =
+              signupInterests.includes('agent') &&
+              !signupInterests.includes('buyer') &&
+              !signupInterests.includes('seller');
+            if (agentOnly) {
+              setAgentApplyStartStep(1);
+              setView('agent-apply');
+              return;
+            }
+            setSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    role: prefersSeller ? 'seller' : 'buyer',
+                    interests: signupInterests,
+                  }
+                : prev
+            );
+            setView('consumer-dashboard');
+          }}
+          onOnboardingBrowseRequests={() => {
+            setActiveOpportunity(null);
+            setView('browse-opportunities');
+          }}
         />
         {sharedModals}
       </>
@@ -1882,6 +2035,7 @@ function ZaviiWorkspace({
       <>
         <AgentOnboardingFlow
           initialStep={agentApplyStartStep}
+          existingSession={session}
           existingPendingSession={pendingAgentSession}
           onApplicationSubmitted={(pending) => {
             setPendingAgentSession(pending);
@@ -1895,7 +2049,7 @@ function ZaviiWorkspace({
             setView('agent-dashboard');
           }}
           onBackHome={() => setView('guest-home')}
-          onGoToLogin={() => setAuthPrompt({ reason: 'agent-opportunities' })}
+          onGoToLogin={() => openAuthExperience('login', 'agent-apply')}
           onOpenHelp={handleOpenContextualHelp}
         />
         {sharedModals}
@@ -2010,7 +2164,7 @@ function ZaviiWorkspace({
               </nav>
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleOpenContextualHelp}
@@ -2022,10 +2176,21 @@ function ZaviiWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => setAuthPrompt({ reason: 'login' })}
-                className="px-5 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
+                onClick={() =>
+                  openAuthExperience('login', 'browse-opportunities')
+                }
+                className="px-3.5 py-2 rounded-full text-[13px] font-semibold text-[#4C5570] hover:text-[#0F1633] hover:bg-[#F3F5F8] whitespace-nowrap cursor-pointer transition-colors"
               >
-                Sign in
+                Log in
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openAuthExperience('signup-intent', 'browse-opportunities')
+                }
+                className="px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
+              >
+                Create account
               </button>
             </div>
           </div>
@@ -2271,7 +2436,8 @@ function ZaviiWorkspace({
             setActiveOpportunity(opp);
             setView('browse-opportunities');
           }}
-          onOpenLogin={() => setAuthPrompt({ reason: 'login' })}
+          onOpenLogin={() => openAuthExperience('login', 'guest-home')}
+          onOpenSignUp={() => openAuthExperience('signup-intent', 'guest-home')}
           onOpenAdmin={() => setView('admin-dashboard')}
         />
         {sharedModals}
@@ -3059,6 +3225,7 @@ function ZaviiWorkspace({
         {/* ==================================================================== */}
         {activeTab === 'profile' && session && (
           <ProfileHub
+            key={`${session.role}:${session.email || session.fullName}`}
             session={session}
             credits={credits}
             requestedSection={requestedAgentProfileSection}
@@ -3148,7 +3315,39 @@ function ZaviiWorkspace({
 
       {showSignInModal && (
         <SignInModal
-          onSignedIn={(contact) => setSignedInContact(contact)}
+          onSignedIn={(email, provider = 'google') => {
+            setSignedInContact(email);
+            setSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    isAuthenticated: true,
+                    authProvider: provider,
+                    emailVerified: true,
+                    email,
+                  }
+                : {
+                    isAuthenticated: true,
+                    role: 'agent',
+                    interests: ['agent'],
+                    authProvider: provider,
+                    emailVerified: true,
+                    isNewUser: false,
+                    fullName: 'Chanda Mwansa',
+                    email,
+                    phone: '+260 97 555 0101',
+                    phoneVerificationStatus: 'verified',
+                    phoneUpdatedAt: '14 Oct 2025',
+                    city: 'Lusaka',
+                    preferredContact: 'WhatsApp',
+                    businessName: 'Mwansa Auto Connect',
+                    agentStatus: 'approved',
+                    accountStatus: 'active',
+                    profileCompleted: true,
+                  }
+            );
+          }}
+          onStartSignUp={() => openAuthExperience('signup-intent')}
           onClose={() => setShowSignInModal(false)}
         />
       )}

@@ -33,7 +33,7 @@ export const INITIAL_LEGAL_DOCUMENTS: LegalDocumentRecord[] = [
           },
           {
             heading: '2. Eligibility and Account Registration',
-            body: 'To use Zavii you must be at least 18 years old and legally capable of entering agreements under Zambian law. Guest buyers and sellers may submit vehicle requests using a valid Zambian phone number verified via one-time passcode (OTP). Dealers and independent agents must register, verify their phone number and identity documentation (such as NRC, Passport, or PACRA certificate where applicable), and receive Zavii approval before accessing active marketplace requests.',
+            body: 'To use Zavii you must be at least 18 years old and legally capable of entering agreements under Zambian law. Buyers and sellers sign in using Google and provide a valid Zambian contact phone number for agreed connections. Dealers and independent agents must sign in with Google, provide a contact phone number and identity documentation (such as NRC, Passport, or PACRA certificate where applicable), and receive Zavii approval before accessing active marketplace requests.',
           },
           {
             heading: '3. User Responsibilities & Accuracy of Information',
@@ -174,7 +174,7 @@ export const INITIAL_LEGAL_DOCUMENTS: LegalDocumentRecord[] = [
           },
           {
             heading: '4. Storage, Security & Service Providers',
-            body: 'Zavii uses access controls, phone OTP verification, and role-based restrictions to protect personal records. Where Zavii uses trusted third-party infrastructure providers (for SMS/OTP delivery, hosting, or payments), data is shared only to the extent required to deliver the service safely.',
+            body: 'Zavii uses Google sign-in authentication, contact phone ownership verification, access controls, and role-based restrictions to protect personal records. Where Zavii uses trusted third-party infrastructure providers (for authentication, verification messaging, hosting, or payments), data is shared only to the extent required to deliver the service safely.',
           },
           {
             heading: '5. Data Retention',

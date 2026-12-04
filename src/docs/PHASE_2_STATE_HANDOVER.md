@@ -25,19 +25,19 @@ All temporary client simulations are marked inline with `// PHASE 2 (Zo): ...`.
 
 ---
 
-## 2. Authentication, OTP & Account Status
+## 2. Authentication, Contact Phone Status & Account Status
 **Files:**
-- `src/types/leads.ts` (`AccountRestrictionStatus`, `AuthSession.accountStatus`, `AuthSession.restrictionReason`)
-- `src/components/ContextualAuthModal.tsx`
-- `src/components/Modals.tsx` (`SignInModal`, `OpportunityDetailModal`)
+- `src/types/leads.ts` (`AccountRestrictionStatus`, `PhoneVerificationStatus`, `PhoneTransferStatus`, `AuthSession`)
+- `src/components/GoogleSignInButton.tsx`, `src/components/ContextualAuthModal.tsx`, `src/components/Modals.tsx` (`SignInModal`)
 - `src/components/BuyerRequestFlow.tsx`, `src/components/SellerRequestFlow.tsx`, `src/components/AgentOnboardingFlow.tsx`
+- **Dedicated Auth Handover:** See `src/docs/PHASE_2_AUTH_PHONE_HANDOVER.md` for full Clerk + Google OAuth, contact phone verification state machine, duplicate protection, ownership transfer, and recovery specifications.
 
 - **Validation implemented:**
-  - Zambian 9-digit mobile normalization and validation (`src/utils/phoneValidation.ts` strips optional `+260`/`260` country code and trunk `0` before validating a strict 9-digit Zambian mobile prefix in `ContextualAuthModal.tsx`), email format validation, 6-digit OTP verification, required business/NRC fields, and `noValidate` forms with `InlineErrorAlert`.
+  - Zambian 9-digit mobile normalization and validation (`src/utils/phoneValidation.ts` strips optional `+260`/`260` country code and trunk `0` before validating a strict 9-digit Zambian mobile prefix for contact phone fields), email format validation, required business/NRC fields, and `noValidate` forms with `InlineErrorAlert`.
 - **Phase 2 wiring (`// PHASE 2 (Zo)`):**
-  - `ContextualAuthModal.tsx`: Replace simulated OTP dispatch/verification with real SMS OTP API endpoints and handle rate limits / expired OTPs.
-  - Return authoritative `accountStatus` (`'active' | 'unverified' | 'restricted' | 'suspended'`) and `restrictionReason` from the auth/session endpoint.
-  - Remove the Phase 1 preview quick-sign-in shortcuts (`Unverified`, `Suspended Agent`) in `ContextualAuthModal.tsx`.
+  - `ContextualAuthModal.tsx` / `Modals.tsx`: Replace simulated `Continue with Google` triggers with Clerk + Google OAuth session handling.
+  - Return authoritative `accountStatus` (`'active' | 'unverified' | 'restricted' | 'suspended'`) and `phoneVerificationStatus` (`'not_added' | 'pending_verification' | 'verified'`) from the backend session endpoint.
+  - Remove the Phase 1 preview quick-sign-in shortcuts in `ContextualAuthModal.tsx` and error-preview button in `Modals.tsx`.
 
 ---
 
