@@ -22,6 +22,7 @@ interface GuestHomepageProps {
   onAttemptAgentWorkspace: () => void;
   onOpenLogin: () => void;
   onOpenHelp: () => void;
+  onInspectBusinessProfile?: (businessName: string, offer?: ConsumerOffer) => void;
 }
 
 export const GuestHomepage: React.FC<GuestHomepageProps> = ({
@@ -33,6 +34,7 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
   onAttemptAgentWorkspace,
   onOpenLogin,
   onOpenHelp,
+  onInspectBusinessProfile,
 }) => {
   return (
     <div className="min-h-screen bg-[#F3F5F8] text-[#0F1633] flex flex-col">
@@ -105,7 +107,7 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                 The right car starts with the right people.
               </h1>
               <p className="text-[14px] text-[#6E758A] leading-relaxed mt-3 max-w-xl">
-                Tell us what you want to buy or sell in Lusaka and across Zambia. Verified agents send clear offers — you compare terms and choose who to connect with.
+                Post what you want to buy or sell in Zambia. Compare clear offers before connecting.
               </p>
 
               {/* Two primary non-gated actions */}
@@ -124,7 +126,7 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                   <div>
                     <div className="text-[16px] font-semibold">Find a Car</div>
                     <div className="text-[12px] text-[#0F1633]/80 mt-0.5">
-                      Share your requirements &amp; budget first — no sign-up needed
+                      Share your specs &amp; budget — no sign-up needed
                     </div>
                   </div>
                 </button>
@@ -143,7 +145,7 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                   <div>
                     <div className="text-[16px] font-semibold">Sell My Car</div>
                     <div className="text-[12px] text-[#6E758A] mt-0.5">
-                      Get agent proposals while keeping full control of your vehicle
+                      Compare offers while staying in full control
                     </div>
                   </div>
                 </button>
@@ -210,7 +212,7 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                 Example offers you can receive
               </h2>
               <p className="text-[12.5px] text-[#6E758A]">
-                Public sample proposals showing how agents respond. Personalised offers unlock after you submit a request.
+                Sample offers showing how agents respond. Real offers appear after you submit.
               </p>
             </div>
             <button
@@ -240,8 +242,13 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                 rightSecondary={offer.terms}
                 verified
                 verifiedLabel="Verified"
-                footerBold={offer.location}
-                footerMuted={offer.direction === 'seller' ? 'Seller request' : 'Buyer request'}
+                footerBold={offer.agentName}
+                onFooterBoldClick={
+                  onInspectBusinessProfile
+                    ? () => onInspectBusinessProfile(offer.agentName, offer)
+                    : undefined
+                }
+                footerMuted={offer.location}
                 ctaLabel="Accept offer"
                 onCtaClick={() => onAttemptAcceptOffer(offer)}
               />
@@ -260,7 +267,7 @@ export const GuestHomepage: React.FC<GuestHomepageProps> = ({
                 Vehicle agent or dealership?
               </h2>
               <p className="text-[12.5px] text-[#4C5570] mt-0.5">
-                Approved agents browse live buyer &amp; seller opportunities in Lusaka, Kitwe, Ndola, Kabwe, and Livingstone.
+                Browse live buyer and seller requests across Zambia.
               </p>
             </div>
           </div>

@@ -32,6 +32,11 @@ import {
   ZAMBIAN_PROVINCES,
 } from './profileDefaults';
 import {
+  calculateBusinessProfileCompleteness,
+  PROFILE_COMPLETENESS_DISCLOSURE,
+} from '../../data/businessProfiles';
+import { classificationDisplayLabel } from '../auth/mockAuthStore';
+import {
   AccessRestrictionBanner,
   InlineErrorAlert,
 } from '../feedback/StatePrimitives';
@@ -105,6 +110,7 @@ interface ProfileOverviewProps {
   session: AuthSession;
   profile: ProfileStateData;
   onNavigate: (section: ProfileSectionId) => void;
+  onOpenPublicPreview?: () => void;
   onSwitchRole?: () => void;
 }
 
@@ -112,20 +118,27 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
   session,
   profile,
   onNavigate,
+  onOpenPublicPreview,
   onSwitchRole,
 }) => {
+  const isBusiness =
+    session.accountType === 'BUSINESS' || session.role === 'agent';
   const completion = calculateProfileCompletion(session, profile);
-  const roleLabel =
-    session.role === 'agent'
-      ? session.agentStatus === 'approved'
-        ? 'Approved Agent'
-        : 'Pending Agent'
-      : session.role === 'seller'
-      ? 'Vehicle Seller'
-      : 'Vehicle Buyer';
+  const businessCompleteness = isBusiness
+    ? calculateBusinessProfileCompleteness(session, profile)
+    : null;
 
-  const initials = session.fullName
+  const roleLabel = isBusiness
+    ? `Business · ${classificationDisplayLabel(
+        profile.businessClassification || session.businessProfile?.classification
+      )}`
+    : session.role === 'seller'
+    ? 'Personal Account · Seller'
+    : 'Personal Account · Buyer';
+
+  const initials = (isBusiness ? profile.businessName || session.fullName : session.fullName)
     .split(' ')
+    .filter(Boolean)
     .map((p) => p[0])
     .join('')
     .slice(0, 2)
@@ -157,7 +170,7 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
             {profile.avatarUrl ? (
               <img
                 src={profile.avatarUrl}
-                alt={session.fullName}
+                alt={isBusiness ? profile.businessName : session.fullName}
                 className="w-16 h-16 rounded-full object-cover border border-[#DCE0EE] shrink-0"
               />
             ) : (
@@ -169,14 +182,22 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[19px] font-semibold text-[#0F1633] truncate">
-                  {session.fullName}
+                  {isBusiness
+                    ? profile.businessName || session.fullName
+                    : session.fullName}
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[11px] font-semibold">
+                <span className="px-2.5 py-0.5 rounded-lg bg-[#EEF0F6] text-[#0F1633] text-[11px] font-semibold">
                   {roleLabel}
                 </span>
               </div>
               <div className="text-[13px] text-[#6E758A] mt-0.5 tabular-nums truncate">
-                {session.email || 'Google account connected'}
+                {isBusiness
+                  ? `${profile.displayName || session.fullName} · ${
+                      session.email || 'Google account connected'
+                    }`
+                  : session.personalParticipation?.referenceCode
+                  ? `Personal Ref ${session.personalParticipation.referenceCode}`
+                  : 'Personal submission account'}
                 {session.phone ? ` · ${session.phone}` : ' · No contact phone added'}
               </div>
               <div className="text-[12px] text-[#8E95A8] mt-0.5 flex flex-wrap items-center gap-2">
@@ -190,107 +211,193 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('personal')}
-            className="px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 shrink-0 self-start sm:self-center cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            Edit profile
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+            {isBusiness && onOpenPublicPreview && (
+              <button
+                type="button"
+                onClick={onOpenPublicPreview}
+                className="px-3.5 py-2 rounded-full border border-[#DCE0EE] hover:border-[#0F1633] text-[#0F1633] text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                View public profile
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                onNavigate(isBusiness ? 'agent-professional' : 'personal')
+              }
+              className="px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit profile
+            </button>
+          </div>
         </div>
 
-        {/* Completion Indicator + Verification Status */}
-        <div className="mt-5 pt-4 border-t border-[#F0F2F7] grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+        {/* Completion Indicator + Verification Status (Explicitly separated) */}
+        <div className="mt-5 pt-4 border-t border-[#F0F2F7] grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <div>
             <div className="flex items-center justify-between text-[12px] mb-1.5">
-              <span className="font-medium text-[#0F1633]">Profile completion</span>
-              <span className="font-semibold text-[#0F1633] tabular-nums">{completion}%</span>
+              <span className="font-medium text-[#0F1633]">
+                {isBusiness ? 'Profile setup completeness' : 'Profile completion'}
+              </span>
+              <span className="font-semibold text-[#0F1633] tabular-nums">
+                {businessCompleteness ? businessCompleteness.percent : completion}%
+              </span>
             </div>
             <div className="h-2 rounded-full bg-[#EEF0F6] overflow-hidden">
               <div
                 className="h-full rounded-full bg-[#66F7C2] transition-all duration-300"
-                style={{ width: `${completion}%` }}
+                style={{
+                  width: `${
+                    businessCompleteness
+                      ? businessCompleteness.percent
+                      : completion
+                  }%`,
+                }}
               />
             </div>
+            {isBusiness && (
+              <p className="text-[11px] text-[#6E758A] mt-1.5">
+                {PROFILE_COMPLETENESS_DISCLOSURE}
+              </p>
+            )}
           </div>
 
-          <div className="flex sm:justify-end items-center gap-2">
-            <span className="text-[12px] text-[#6E758A]">Contact status:</span>
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate(
-                  profile.phoneVerificationStatus === 'not_added'
-                    ? 'contact'
-                    : 'verification'
-                )
-              }
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
-                session.accountStatus === 'unverified' ||
-                profile.phoneVerificationStatus === 'pending_verification'
-                  ? 'bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]/70'
+          <div className="flex flex-col sm:items-end gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[12px] text-[#6E758A]">
+                {isBusiness ? 'Verification checks:' : 'Contact status:'}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate(
+                    !isBusiness && profile.phoneVerificationStatus === 'not_added'
+                      ? 'contact'
+                      : 'verification'
+                  )
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                  isBusiness
+                    ? profile.idVerificationStatus === 'Verified'
+                      ? 'bg-[#E8FAF3] text-[#118C5B] hover:bg-[#d8f6ea]'
+                      : 'bg-[#EEF0F6] text-[#0F1633] hover:bg-[#E1E5F0]'
+                    : session.accountStatus === 'unverified' ||
+                      profile.phoneVerificationStatus === 'pending_verification'
+                    ? 'bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]/70'
+                    : profile.phoneVerificationStatus === 'not_added'
+                    ? 'bg-[#EEF0F6] text-[#0F1633] hover:bg-[#E1E5F0]'
+                    : 'bg-[#E8FAF3] text-[#118C5B] hover:bg-[#d8f6ea]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {isBusiness
+                  ? profile.idVerificationStatus === 'Verified'
+                    ? profile.businessVerificationStatus === 'Verified'
+                      ? 'Identity + Business verified'
+                      : 'Identity verified · Manage checks'
+                    : 'View verification checks'
                   : profile.phoneVerificationStatus === 'not_added'
-                  ? 'bg-[#EEF0F6] text-[#0F1633] hover:bg-[#E1E5F0]'
-                  : 'bg-[#E8FAF3] text-[#118C5B] hover:bg-[#d8f6ea]'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {profile.phoneVerificationStatus === 'not_added'
-                ? 'Add phone number'
-                : profile.phoneVerificationStatus === 'pending_verification'
-                ? 'Phone pending verification'
-                : session.role === 'agent' && profile.idVerificationStatus === 'Verified'
-                ? 'Phone + NRC verified'
-                : 'Phone verified'}
-            </button>
+                  ? 'Add phone number'
+                  : profile.phoneVerificationStatus === 'pending_verification'
+                  ? 'Phone pending verification'
+                  : 'Phone verified'}
+              </button>
+            </div>
+            {!isBusiness && (
+              <div className="inline-flex items-center gap-1.5 text-[11px] text-[#6E758A]">
+                <Lock className="w-3 h-3 text-[#0F1633]" />
+                Private Personal Account — no public profile or public phone number.
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Role-Specific Summary Card */}
-      {session.role === 'agent' ? (
-        <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6E758A]">
-                Professional summary
+      {isBusiness ? (
+        <div className="space-y-4">
+          <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6E758A]">
+                  Public Business Identity
+                </div>
+                <h3 className="text-[16px] font-semibold text-[#0F1633] mt-0.5">
+                  {profile.businessName || session.fullName} ·{' '}
+                  {classificationDisplayLabel(profile.businessClassification)}
+                </h3>
               </div>
-              <h3 className="text-[16px] font-semibold text-[#0F1633] mt-0.5">
-                {profile.businessName} · {profile.businessType}
-              </h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('agent-professional')}
+                className="text-[12.5px] font-medium text-[#0F1633] hover:underline cursor-pointer"
+              >
+                Edit details →
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('agent-professional')}
-              className="text-[12.5px] font-medium text-[#0F1633] hover:underline cursor-pointer"
-            >
-              Manage →
-            </button>
+
+            <p className="text-[13px] text-[#6E758A] leading-relaxed">
+              {(profile.aboutBio || profile.professionalBio).trim() ||
+                'Add a short About summary so buyers and sellers understand how your business works.'}
+            </p>
+
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#F0F2F7] text-[12.5px]">
+              <div>
+                <dt className="text-[#6E758A]">Availability</dt>
+                <dd className="font-semibold text-[#0F1633] mt-0.5">
+                  {profile.availabilityDays.join(', ')}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#6E758A]">Specialisations</dt>
+                <dd className="font-semibold text-[#0F1633] mt-0.5">
+                  {profile.agentBrands.slice(0, 3).join(', ')}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[#6E758A]">Areas served</dt>
+                <dd className="font-semibold text-[#0F1633] mt-0.5">
+                  {profile.serviceAreas.join(', ')}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <p className="text-[13px] text-[#6E758A] leading-relaxed">
-            {profile.professionalBio}
-          </p>
-
-          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#F0F2F7] text-[12.5px]">
-            <div>
-              <dt className="text-[#6E758A]">Experience</dt>
-              <dd className="font-semibold text-[#0F1633] mt-0.5">{profile.yearsExperience}</dd>
+          {businessCompleteness && businessCompleteness.percent < 100 && (
+            <div className="bg-white rounded-[20px] border border-[#E7EAF2] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[14px] font-semibold text-[#0F1633]">
+                  Profile setup checklist
+                </h3>
+                <span className="text-[11.5px] text-[#6E758A]">
+                  Separate from verification
+                </span>
+              </div>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12.5px]">
+                {businessCompleteness.items.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center gap-2 text-[#0F1633]"
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${
+                        item.completed
+                          ? 'bg-[#E8FAF3] text-[#118C5B]'
+                          : 'bg-[#EEF0F6] text-[#8E95A8]'
+                      }`}
+                    >
+                      {item.completed && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+                    </span>
+                    <span className={item.completed ? 'text-[#6E758A]' : 'font-medium'}>
+                      {item.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div>
-              <dt className="text-[#6E758A]">Specialisations</dt>
-              <dd className="font-semibold text-[#0F1633] mt-0.5">
-                {profile.agentBrands.slice(0, 3).join(', ')}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#6E758A]">Service areas</dt>
-              <dd className="font-semibold text-[#0F1633] mt-0.5">
-                {profile.serviceAreas.join(', ')}
-              </dd>
-            </div>
-          </dl>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-[20px] border border-[#E7EAF2] divide-y divide-[#F0F2F7]">
@@ -336,14 +443,14 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
         </div>
       )}
 
-      {session.role !== 'agent' && onSwitchRole && (
+      {session.accountType === 'PERSONAL' && onSwitchRole && (
         <div className="bg-[#D8DCEC] rounded-[20px] p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
             <div className="text-[13.5px] font-semibold text-[#0F1633]">
-              Sourcing or selling vehicles professionally?
+              Ready to do more on Zavii?
             </div>
             <div className="text-[12px] text-[#4C5570] mt-0.5">
-              Apply for an agent account to browse opportunities across Zambia.
+              Create a Business Account to manage multiple requests, offers and connections.
             </div>
           </div>
           <button
@@ -351,7 +458,7 @@ export const ProfileOverviewSection: React.FC<ProfileOverviewProps> = ({
             onClick={onSwitchRole}
             className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12px] font-semibold whitespace-nowrap cursor-pointer"
           >
-            Become an Agent
+            Create Business Account
           </button>
         </div>
       )}
@@ -862,7 +969,7 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
       <div>
         <h2 className="text-[18px] font-semibold text-[#0F1633]">Contact Information</h2>
         <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-          Manage your profile contact number and communication preferences. Your phone is never used to sign in.
+          Manage your contact number and messaging preference (never used to sign in).
         </p>
       </div>
 
@@ -877,9 +984,8 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
                   Incoming phone transfer request
                 </div>
                 <p className="text-[12px] text-[#6E758A] mt-0.5 leading-relaxed">
-                  Another Zavii user asked to attach{' '}
-                  <strong className="text-[#0F1633] tabular-nums">{session.phone}</strong>{' '}
-                  to their profile. No details about your account were shared. Confirm whether to allow this transfer.
+                  Another account wants to link{' '}
+                  <strong className="text-[#0F1633] tabular-nums">{session.phone}</strong>. Your details stayed private. Allow this transfer?
                 </p>
               </div>
             </div>
@@ -927,7 +1033,7 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
           <div className="flex-1">
             {incomingOutcome === 'approved' && (
               <span>
-                <strong>Transfer approved (Preview):</strong> Your previous number has been released from this profile. Add a new contact number below whenever you&apos;re ready.
+                <strong>Transfer approved (Preview):</strong> Previous number released. Add a new one below anytime.
               </span>
             )}
             {incomingOutcome === 'rejected' && (
@@ -982,7 +1088,7 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
               </span>
             </div>
             <p className="text-[12px] text-[#6E758A] leading-relaxed">
-              The existing owner has been notified to approve or reject transferring this number. Your profile will keep its previous contact status until transfer completes.
+              Waiting for the current owner to approve or reject. Your current contact stays active until then.
             </p>
             <button
               type="button"
@@ -1012,7 +1118,7 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
             </span>
           </div>
           <p className="text-[12px] text-[#4C5570] leading-relaxed">
-            Our team reviews ownership claims for lost accounts separately from your current session before any phone number is reassigned.
+            Our team checks ownership claims separately before reassigning any number.
           </p>
         </div>
       )}
@@ -1078,17 +1184,10 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
               <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <div className="text-[13.5px] font-semibold text-[#0F1633]">
-                  This number is already associated with another Zavii account
+                  Number already linked to another account
                 </div>
                 <p className="text-[12px] text-[#4C5570] leading-relaxed">
-                  Each active verified phone number can belong to only one Zavii account. To protect account privacy, we cannot show details about the existing holder.
-                </p>
-                <p className="text-[12px] text-[#4C5570] leading-relaxed">
-                  The existing owner must confirm before{' '}
-                  <span className="font-semibold text-[#0F1633] tabular-nums">
-                    {duplicateCandidate}
-                  </span>{' '}
-                  can be transferred, or you can request separate account recovery if you lost access to your old account.
+                  Request a transfer from the current owner, or recover access if you lost your old Google account.
                 </p>
               </div>
             </div>
@@ -1200,18 +1299,11 @@ export const ContactInfoSection: React.FC<ContactInfoProps> = ({
           </div>
         </div>
 
-        {/* Privacy Notice */}
-        <div className="rounded-[12px] bg-[#F3F5F8] p-3.5 flex items-start gap-2.5">
+        {/* Privacy & Prototype Notice */}
+        <div className="rounded-[12px] bg-[#F3F5F8] p-3.5 flex items-start gap-2.5 text-[11.5px] text-[#6E758A] leading-relaxed">
           <Lock className="w-4 h-4 text-[#0F1633] shrink-0 mt-0.5" />
-          <p className="text-[11.5px] text-[#6E758A] leading-relaxed">
-            Your phone number and email are never published publicly on requests, offers, or search results. Direct contact is only revealed after an offer is accepted and a connection is established.
-          </p>
-        </div>
-
-        <div className="rounded-[12px] bg-[#F8F9FC] border border-[#E7EAF2] px-3.5 py-2.5 flex items-start gap-2 text-[11px] text-[#6E758A]">
-          <Info className="w-3.5 h-3.5 text-[#0F1633] shrink-0 mt-0.5" />
           <span>
-            Prototype notice: Phone numbers entered here are saved as Pending verification. Real SMS verification and ownership transfer approvals activate in Phase 2.
+            Hidden until you accept an offer. Prototype: numbers save as Pending verification until Phase 2 SMS checks launch.
           </span>
         </div>
 
@@ -1278,8 +1370,8 @@ export const BuyerPreferencesSection: React.FC<BuyerPreferencesProps> = ({
         </p>
       </div>
 
-      <div className="rounded-[12px] bg-[#E8FAF3] p-3.5 text-[12px] text-[#0F1633]">
-        Updating these preferences improves suggestions and notifications. It will <strong>not</strong> modify any active vehicle requests you have already submitted.
+      <div className="rounded-[12px] bg-[#E8FAF3] p-3 text-[12px] text-[#0F1633]">
+        Improves suggestions only — does <strong>not</strong> change existing open requests.
       </div>
 
       <div className="space-y-4">
@@ -1572,10 +1664,10 @@ export const SellerProfileSection: React.FC<SellerProfileProps> = ({
 
       <div className="rounded-[12px] bg-[#E8FAF3] p-3.5 space-y-1">
         <div className="text-[12px] font-semibold text-[#0F1633]">
-          Profile details vs. vehicle ownership verification
+          Account vs. vehicle checks
         </div>
         <p className="text-[11.5px] text-[#4C5B63] leading-relaxed">
-          Your seller profile identifies your account, but does not automatically verify ownership for every car you list. Each vehicle selling request confirms its own registration and authority separately.
+          Your seller profile identifies your account. Car ownership is checked separately per listing.
         </p>
       </div>
 

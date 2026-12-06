@@ -25,6 +25,8 @@ import {
 import { ZAMBIAN_CITIES } from '../../data/leads';
 import { useActionFeedback } from '../feedback/ActionFeedback';
 import { InlineErrorAlert } from '../feedback/StatePrimitives';
+import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
+import { resolvePublicBusinessProfileByName } from '../../data/businessProfiles';
 
 const BUYER_CATEGORIES: { id: Exclude<CarCategory, 'all'>; label: string }[] = [
   { id: 'sedan', label: 'Saloon / Sedan' },
@@ -693,6 +695,10 @@ interface RequestDetailViewProps {
   onCloseRequest: (reqId: string) => void;
   onDeleteRequest: (reqId: string) => void;
   onViewOffersForRequest: (reqId: string) => void;
+  onInspectBusinessProfile?: (
+    businessName: string,
+    offerContext?: ConsumerOffer
+  ) => void;
 }
 
 export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
@@ -706,6 +712,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
   onCloseRequest,
   onDeleteRequest,
   onViewOffersForRequest,
+  onInspectBusinessProfile,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
@@ -730,8 +737,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
             kind: 'edit-request',
             title: 'Request updated',
             heroValue: updated.budgetOrPrice,
-            subtitle:
-              'Your updated vehicle details are now saved and reflected on your request.',
+            subtitle: 'Updated vehicle details saved.',
             summaryLabel: updated.refCode || 'Updated request',
             summaryTitle: updated.title,
             summarySubtitle: `${updated.location} · ${updated.expiresAtLabel}`,
@@ -785,7 +791,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
           <div className="flex items-center gap-2.5 text-[12.5px] text-[#92400E]">
             <CalendarClock className="w-4 h-4 shrink-0" />
             <span>
-              <strong>Expiring soon:</strong> {request.expiresAtLabel}. Renew anytime to keep receiving offers.
+              <strong>Expiring soon:</strong> {request.expiresAtLabel}. Renew anytime.
             </span>
           </div>
           <button
@@ -830,7 +836,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
       {isPaused && (
         <div className="rounded-[18px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 flex items-center justify-between gap-3">
           <div className="text-[12.5px] text-[#92400E]">
-            <strong>Request paused:</strong> New agent offers are temporarily disabled until you reactivate.
+            <strong>Request paused:</strong> New offers paused until you reactivate.
           </div>
           <button
             type="button"
@@ -870,7 +876,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
       {isExpired && (
         <div className="rounded-[18px] bg-[#EEF0F6] border border-[#DCE0EE] px-4 py-3 flex items-center justify-between gap-3">
           <div className="text-[12.5px] text-[#4C5570]">
-            <strong className="text-[#0F1633]">Request expired:</strong> Renew for 7 days to accept new offers again.
+            <strong className="text-[#0F1633]">Request expired:</strong> Renew for 7 days to accept offers again.
           </div>
           <button
             type="button"
@@ -913,7 +919,7 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
 
       {isClosed && (
         <div className="rounded-[18px] bg-[#FEF2F2] border border-[#FECACA] px-4 py-3 text-[12.5px] text-[#991B1B]">
-          <strong>Request closed:</strong> No new offers can be submitted. Existing connections stay accessible under Connections.
+          <strong>Request closed:</strong> Offers closed. Existing matches stay under Connections.
         </div>
       )}
 
@@ -1030,31 +1036,53 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
       </div>
 
       {/* Linked Offers Card */}
-      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="text-[14px] font-semibold text-[#0F1633]">
-            {offersForRequest.length === 0
-              ? 'No offers received yet'
-              : `${offersForRequest.length} ${
-                  offersForRequest.length === 1 ? 'offer' : 'offers'
-                } linked to this request`}
+      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-[14px] font-semibold text-[#0F1633]">
+              {offersForRequest.length === 0
+                ? 'No offers received yet'
+                : `${offersForRequest.length} ${
+                    offersForRequest.length === 1 ? 'offer' : 'offers'
+                  } linked to this request`}
+            </div>
+            <p className="text-[12px] text-[#6E758A] mt-0.5">
+              {offersForRequest.length === 0
+                ? isActive
+                  ? 'Verified agents are reviewing your request.'
+                  : 'Reactivate or renew to receive offers.'
+                : 'Compare prices, fees, and replies.'}
+            </p>
           </div>
-          <p className="text-[12px] text-[#6E758A] mt-0.5">
-            {offersForRequest.length === 0
-              ? isActive
-                ? 'Verified agents are reviewing matching requests.'
-                : 'Reactivate or renew this request to receive agent offers.'
-              : 'Review prices, commissions, and negotiation history.'}
-          </p>
+
+          <button
+            type="button"
+            onClick={() => onViewOffersForRequest(request.id)}
+            className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            View Offers
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onViewOffersForRequest(request.id)}
-          className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[12.5px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
-        >
-          View Offers
-        </button>
+        {onInspectBusinessProfile && offersForRequest.length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-[#F0F2F7]">
+            {offersForRequest.slice(0, 2).map((offer) => {
+              const bizProfile = resolvePublicBusinessProfileByName(offer.agentName);
+              if (!bizProfile) return null;
+              return (
+                <ExpandableBusinessProfile
+                  key={offer.id}
+                  profile={bizProfile}
+                  isBusinessAccount
+                  roleContextLabel={`${offer.vehicleOrPlanPrice} · ${offer.status}`}
+                  onViewFullProfile={(p) =>
+                    onInspectBusinessProfile(p.businessName, offer)
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Lifecycle Controls */}

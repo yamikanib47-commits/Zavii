@@ -460,7 +460,7 @@ export const ZaviiProModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
 /* Sign In Modal                                                              */
 /* -------------------------------------------------------------------------- */
 interface SignInModalProps {
-  onSignedIn: (email: string, provider?: 'email' | 'google') => void;
+  onSignedIn: (email: string, provider?: 'google') => void;
   onStartSignUp?: () => void;
   onClose: () => void;
 }
@@ -470,34 +470,8 @@ export const SignInModal: React.FC<SignInModalProps> = ({
   onStartSignUp,
   onClose,
 }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [isEmailSubmitting, setIsEmailSubmitting] = useState(false);
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
-
-  const handleEmailSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!email.trim() || !email.includes('@')) {
-      setError('Enter a valid email address.');
-      return;
-    }
-    if (!password) {
-      setError('Enter your password to log in.');
-      return;
-    }
-    setIsEmailSubmitting(true);
-    // PHASE 2 (Zo): Connect Clerk email/password session flow.
-    await new Promise((r) => setTimeout(r, 340));
-    setIsEmailSubmitting(false);
-    if (password === 'wrongpass') {
-      setError('Incorrect email or password. Try again.');
-      return;
-    }
-    onSignedIn(email.trim().toLowerCase(), 'email');
-    onClose();
-  };
 
   const handleGoogleSignIn = async (simulateError = false) => {
     setError(null);
@@ -516,60 +490,22 @@ export const SignInModal: React.FC<SignInModalProps> = ({
   return (
     <ModalShell title="Welcome back." onClose={onClose}>
       <div className="space-y-4">
-        <p className="text-[13px] text-[#6E758A] leading-relaxed">
-          Good to see you again. Sign in to continue where you left off.
+        <p className="text-[13.5px] text-[#4C5570] leading-relaxed">
+          Sign in with Google to access your Zavii Business Account.
         </p>
 
-        <form noValidate onSubmit={handleEmailSignIn} className="space-y-3">
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (error) setError(null);
-            }}
-            placeholder="Email"
-            aria-label="Email"
-            className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
+        {error && (
+          <InlineErrorAlert
+            message={error}
+            actionLabel="Try again"
+            onAction={() => handleGoogleSignIn(false)}
+            onDismiss={() => setError(null)}
           />
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (error) setError(null);
-            }}
-            placeholder="Password"
-            aria-label="Password"
-            className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] bg-[#F9FAFC] text-[13.5px] text-[#0F1633] focus:outline-none focus:border-[#0F1633] focus:bg-white"
-          />
-          {error && (
-            <InlineErrorAlert
-              message={error}
-              actionLabel="Try again"
-              onAction={() => handleGoogleSignIn(false)}
-              onDismiss={() => setError(null)}
-            />
-          )}
-          <button
-            type="submit"
-            disabled={isEmailSubmitting || isGoogleSubmitting}
-            className="w-full h-11 rounded-[12px] bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[13.5px] font-semibold transition-colors cursor-pointer disabled:opacity-65"
-          >
-            {isEmailSubmitting ? 'Signing in...' : 'Log In'}
-          </button>
-        </form>
-
-        <div className="flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#E7EAF2]" />
-          <span className="text-[11.5px] font-medium text-[#8E95A8]">or</span>
-          <div className="h-px flex-1 bg-[#E7EAF2]" />
-        </div>
+        )}
 
         <GoogleSignInButton
           onClick={() => handleGoogleSignIn(false)}
           loading={isGoogleSubmitting}
-          disabled={isEmailSubmitting}
         />
 
         {onStartSignUp && (
@@ -581,7 +517,7 @@ export const SignInModal: React.FC<SignInModalProps> = ({
             }}
             className="w-full h-11 rounded-[12px] bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
           >
-            Create an account
+            Create Business Account
           </button>
         )}
 
@@ -618,7 +554,7 @@ export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         <div>
           <span className="font-semibold block">1. Browse buyer &amp; seller requests</span>
           <span className="text-[#6E758A]">
-            See real buyers and sellers across Lusaka, Kitwe, Ndola, Kabwe, and Livingstone.
+            View active requests across major Zambian cities.
           </span>
         </div>
       </div>
@@ -627,7 +563,7 @@ export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         <div>
           <span className="font-semibold block">2. Put forward a car &amp; agree your fee</span>
           <span className="text-[#6E758A]">
-            Send a matching car or selling plan with a clear fee upfront.
+            Send a matching car or plan with a clear fee.
           </span>
         </div>
       </div>
@@ -636,7 +572,7 @@ export const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         <div>
           <span className="font-semibold block">3. Get introduced &amp; track the deal</span>
           <span className="text-[#6E758A]">
-            Once accepted, their phone number unlocks so you can chat on WhatsApp and mark each step done.
+            Phone numbers unlock on acceptance so you can chat and close.
           </span>
         </div>
       </div>

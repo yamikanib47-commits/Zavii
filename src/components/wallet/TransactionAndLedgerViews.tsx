@@ -107,7 +107,7 @@ export const TransactionHistoryView: React.FC<TransactionHistoryProps> = ({
             Transaction History
           </h1>
           <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-            Preview entries for subscriptions and connection credits. Tap any item to inspect its receipt.
+            Simulated subscriptions and credit purchases. Tap any entry for its receipt.
           </p>
         </div>
 
@@ -323,7 +323,7 @@ export const TransactionDetailView: React.FC<TransactionDetailProps> = ({
         <div className="rounded-[12px] bg-[#F8F9FC] px-3.5 py-2.5 text-[11.5px] text-[#6E758A] flex items-center gap-2">
           <FileText className="w-3.5 h-3.5 shrink-0 text-[#0F1633]" />
           <span>
-            Preview receipt for ZAVII platform services only — live receipts and payment processing launch later.
+            Preview receipt for ZAVII services only — live billing launches later.
           </span>
         </div>
 
@@ -408,7 +408,7 @@ export const CreditLedgerView: React.FC<CreditLedgerProps> = ({
               Connection Credit Ledger
             </h1>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Connection credits are non-withdrawable platform credits—separate from Kwacha cash.
+              Connection credits unlock contact details (non-withdrawable).
             </p>
           </div>
           <button

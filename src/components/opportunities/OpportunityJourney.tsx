@@ -25,6 +25,8 @@ import {
 import { AccessRestrictionBanner } from '../feedback/StatePrimitives';
 import { RequestStatusPill } from '../requests/RequestDetailAndEdit';
 import { SubscriptionStatus } from '../wallet/walletTypes';
+import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
+import { resolvePublicBusinessProfileByName } from '../../data/businessProfiles';
 
 type JourneyStage = 'details' | 'submit' | 'success';
 
@@ -59,6 +61,7 @@ interface OpportunityJourneyProps {
   onBackToOpportunities: () => void;
   onGoToMyOffers: () => void;
   onRequireAuthForOffer?: () => void;
+  onInspectBusinessProfile?: (businessName: string) => void;
 }
 
 export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
@@ -74,6 +77,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   onBackToOpportunities,
   onGoToMyOffers,
   onRequireAuthForOffer,
+  onInspectBusinessProfile,
 }) => {
   const isSeller = opportunity.direction === 'seller';
   const [stage, setStage] = useState<JourneyStage>('details');
@@ -522,7 +526,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         (membershipStatus === 'Expired' || membershipStatus === 'Cancelled') && (
           <AccessRestrictionBanner
             kind="inactive-membership"
-            description="You can preview this request, but an active membership is needed before creating a new connection."
+            description="Preview available — renew your plan to unlock new connections."
             actionLabel="Renew Plan"
             onAction={() => onResolveRestriction?.('wallet')}
           />
@@ -542,8 +546,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
           <strong className="text-[#0F1633]">
             Request {requestStatus.toLowerCase()}:
           </strong>{' '}
-          New offers cannot be submitted while this request is{' '}
-          {requestStatus.toLowerCase()}.
+          Offers are paused right now.
         </div>
       )}
 
@@ -646,40 +649,71 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
         </div>
       </div>
 
-      {/* Requester Profile (No private contact revealed before connection) */}
-      <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="w-11 h-11 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[14px] font-semibold shrink-0">
-            {(opportunity.requesterName || 'M').slice(0, 1)}
-          </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[14px] font-semibold text-[#0F1633] truncate">
-                {opportunity.requesterName || 'Verified Member'}
-              </span>
-              <span
-                title={opportunity.verificationScope}
-                className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#E8FAF3] text-[#118C5B] shrink-0"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2.2} />
-              </span>
-            </div>
-            <div className="text-[12px] text-[#6E758A] truncate">
-              {opportunity.location} · {opportunity.memberSince || 'Member since 2025'}
-            </div>
-          </div>
-        </div>
+      {/* Requester Profile (Business Accounts expose Stage 1 -> Stage 2 -> Stage 3; Personal Accounts stay strictly private) */}
+      {(() => {
+        const isBusinessRequester =
+          opportunity.requesterAccountType === 'BUSINESS';
+        const requesterBusinessProfile = isBusinessRequester
+          ? resolvePublicBusinessProfileByName(
+              opportunity.requesterBusinessName || opportunity.requesterName
+            )
+          : null;
 
-        <div className="text-right shrink-0">
-          <span className="px-3 py-1 rounded-full bg-[#F3F5F8] text-[#0F1633] text-[11px] font-semibold">
-            {isSeller ? 'Seller' : 'Buyer'}
-          </span>
-          <div className="text-[10.5px] text-[#8E95A8] mt-1 inline-flex items-center gap-1 justify-end w-full">
-            <Lock className="w-3 h-3" />
-            Contact locked
+        if (isBusinessRequester && requesterBusinessProfile) {
+          return (
+            <div className="space-y-2">
+              <ExpandableBusinessProfile
+                profile={requesterBusinessProfile}
+                isBusinessAccount
+                roleContextLabel={isSeller ? 'Seller' : 'Buyer'}
+                onViewFullProfile={(profile) =>
+                  onInspectBusinessProfile?.(profile.businessName)
+                }
+              />
+              <div className="flex items-center justify-end gap-1 text-[11px] text-[#8E95A8] px-1">
+                <Lock className="w-3 h-3" />
+                <span>Contact locked until connected</span>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-11 h-11 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[14px] font-semibold shrink-0">
+                {(opportunity.requesterName || 'M').slice(0, 1)}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[14px] font-semibold text-[#0F1633] truncate">
+                    {opportunity.requesterName || 'Verified Member'}
+                  </span>
+                  <span
+                    title={opportunity.verificationScope}
+                    className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#E8FAF3] text-[#118C5B] shrink-0"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" strokeWidth={2.2} />
+                  </span>
+                </div>
+                <div className="text-[12px] text-[#6E758A] truncate">
+                  Private Personal Account · {opportunity.location}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-right shrink-0">
+              <span className="px-3 py-1 rounded-full bg-[#F3F5F8] text-[#0F1633] text-[11px] font-semibold">
+                {isSeller ? 'Seller' : 'Buyer'}
+              </span>
+              <div className="text-[10.5px] text-[#8E95A8] mt-1 inline-flex items-center gap-1 justify-end w-full">
+                <Lock className="w-3 h-3" />
+                Contact locked
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Opportunity Activity */}
       <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[12.5px]">

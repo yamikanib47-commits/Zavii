@@ -18,6 +18,7 @@ export interface UniformRequestCardProps {
   verified?: boolean;
   verifiedLabel?: string;
   footerBold: string;
+  onFooterBoldClick?: () => void;
   footerMuted?: string;
   ctaLabel: string;
   ctaHighlight?: boolean;
@@ -65,6 +66,7 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
   verified = false,
   verifiedLabel = 'Verified',
   footerBold,
+  onFooterBoldClick,
   footerMuted,
   ctaLabel,
   ctaHighlight = false,
@@ -174,7 +176,21 @@ export const UniformRequestCard: React.FC<UniformRequestCardProps> = ({
               </span>
             </span>
           )}
-          <span className="font-semibold text-[#0F1633] truncate">{footerBold}</span>
+          {onFooterBoldClick ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFooterBoldClick();
+              }}
+              className="font-semibold text-[#0F1633] hover:text-[#118C5B] hover:underline truncate cursor-pointer text-left"
+              title={`View ${footerBold} business profile`}
+            >
+              {footerBold}
+            </button>
+          ) : (
+            <span className="font-semibold text-[#0F1633] truncate">{footerBold}</span>
+          )}
           {footerMuted && (
             <>
               <span className="text-[#8E95A8] shrink-0" aria-hidden="true">

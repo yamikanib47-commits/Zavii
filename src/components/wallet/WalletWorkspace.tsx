@@ -1082,7 +1082,7 @@ export const WalletWorkspace: React.FC<WalletWorkspaceProps> = ({
       >
         <User className="w-3 h-3 shrink-0" />
         <span>
-          Preview wallet · Provisional rates &amp; simulated Mobile Money (live payments launch later) · Vehicle deals settle directly between parties.
+          Demo Wallet · Provisional pricing &amp; simulated Mobile Money (live payments launch later).
         </span>
       </div>
     </section>

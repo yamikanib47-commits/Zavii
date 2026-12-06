@@ -769,7 +769,7 @@ export const OpportunitiesFilterPage: React.FC<OpportunitiesFilterPageProps> = (
 
               <div className="bg-white rounded-[18px] border border-[#E7EAF2] p-4 space-y-3">
                 <p className="text-[11.5px] text-[#6E758A] leading-relaxed">
-                  Filter by potential commission listed on the request. Final agreed commission is confirmed when an offer is accepted.
+                  Filter by target fee. Final commission is agreed on acceptance.
                 </p>
 
                 <input

@@ -100,6 +100,8 @@ export interface OpportunityRequest {
   postedDate?: string;
   offersCount?: number;
   requesterName?: string;
+  requesterAccountType?: AccountType;
+  requesterBusinessName?: string;
   memberSince?: string;
   requesterPhone?: string;
   negotiableCommission?: boolean;
@@ -195,6 +197,76 @@ export type UserRole = 'buyer' | 'seller' | 'agent';
 
 export type UserInterest = 'buyer' | 'seller' | 'agent';
 
+export type AccountType = 'PERSONAL' | 'BUSINESS';
+
+export type PersonalSubmissionType = 'BUY' | 'SELL';
+
+export type BusinessClassification =
+  | 'INDEPENDENT_AGENT'
+  | 'DEALERSHIP'
+  | 'OTHER';
+
+export type BusinessActivityPreference = 'BUY' | 'SELL' | 'BOTH';
+
+export type DiscoverySourceOption =
+  | 'TikTok'
+  | 'Facebook'
+  | 'Instagram'
+  | 'WhatsApp'
+  | 'Google Search'
+  | 'Referral'
+  | 'Another agent'
+  | 'Other';
+
+export interface PersonalParticipationRecord {
+  personalAccountId: string;
+  referenceCode: string;
+  initialAllowance: 1;
+  usedCount: number;
+  status: 'ACTIVE' | 'CLOSED' | 'UPGRADED';
+  associatedSubmissionId: string;
+  associatedSubmissionType: PersonalSubmissionType;
+  createdAt: string;
+  deletedOrExpiredCount: number;
+}
+
+export interface BusinessAccountProfile {
+  clerkUserId?: string;
+  classification: BusinessClassification;
+  activityPreferences: BusinessActivityPreference[];
+  country: string;
+  province: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  additionalServiceArea?: string;
+  independentAgentDetails?: {
+    operatingMode: 'independent' | 'representing_business';
+    tradingName?: string;
+    experienceDuration: string;
+    locationsServed: string[];
+  };
+  dealershipDetails?: {
+    dealershipName: string;
+    dealershipLocation: string;
+    dealershipKind: 'authorised' | 'independent';
+    vehicleTypes: string[];
+    locationsServed: string[];
+  };
+  otherBusinessDetails?: {
+    businessName: string;
+    description: string;
+    operatingLocations: string[];
+  };
+  availability: {
+    daysAvailable: string[];
+    generalAvailability: string;
+    responseAreas: string[];
+  };
+  discoverySource: {
+    source: DiscoverySourceOption;
+    otherDetail?: string;
+  };
+}
+
 export type AgentApprovalStatus = 'none' | 'pending' | 'approved';
 
 export type AccountRestrictionStatus =
@@ -219,6 +291,7 @@ export type PhoneTransferStatus =
 
 export interface AuthSession {
   isAuthenticated: boolean;
+  accountType: AccountType;
   role: UserRole;
   interests?: UserInterest[];
   authProvider?: 'email' | 'google';
@@ -231,6 +304,8 @@ export interface AuthSession {
   phoneTransferStatus?: PhoneTransferStatus;
   pendingPhoneCandidate?: string;
   city: Exclude<ZambianCity, 'All Zambia'>;
+  country?: string;
+  province?: string;
   preferredContact: 'WhatsApp' | 'Phone call';
   email?: string;
   businessName?: string;
@@ -238,6 +313,55 @@ export interface AuthSession {
   accountStatus?: AccountRestrictionStatus;
   restrictionReason?: string;
   profileCompleted: boolean;
+  personalParticipation?: PersonalParticipationRecord;
+  businessProfile?: BusinessAccountProfile;
+  upgradeClaimPending?: {
+    personalAccountId: string;
+    referenceCode: string;
+    submissionId: string;
+    submissionType: PersonalSubmissionType;
+  };
+}
+
+export interface PersonalBuyDraft {
+  make: string;
+  model: string;
+  yearRange: string;
+  unsureExactModel: boolean;
+  generalDescription: string;
+  category: Exclude<CarCategory, 'all'>;
+  minBudget: string;
+  maxBudget: string;
+  currency: 'ZMW' | 'USD';
+  country: string;
+  province: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  cityOrTownNote: string;
+  fullName: string;
+  phoneDigits: string;
+  preferredContact: 'WhatsApp' | 'Phone call';
+}
+
+export interface PersonalSellDraft {
+  make: string;
+  model: string;
+  year: string;
+  condition: 'Excellent' | 'Good' | 'Fair';
+  transmission: 'Automatic' | 'Manual';
+  fuel: 'Petrol' | 'Diesel' | 'Hybrid / Electric';
+  mileage: string;
+  askingPrice: string;
+  currency: 'ZMW' | 'USD';
+  priceFlexibility: 'Negotiable' | 'Firm' | 'Open to offers';
+  country: string;
+  province: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  area: string;
+  photos: { id: string; label: string; previewUrl?: string }[];
+  notes: string;
+  fullName: string;
+  phoneDigits: string;
+  preferredContact: 'WhatsApp' | 'Phone call';
 }
 
 export interface BuyerRequestDraft {
@@ -427,12 +551,23 @@ export interface ProfileStateData {
   buyerBudgetRange: string;
   // Seller info
   sellerType: 'owner' | 'authorised' | 'helping';
-  // Agent professional info
+  // Agent / Business professional info (Unified across Independent Agent, Dealership, Other)
   businessName: string;
   businessType: 'Independent agent' | 'Dealership' | 'Vehicle supplier';
+  businessClassification: BusinessClassification;
+  aboutBio: string;
   yearsExperience: string;
   professionalBio: string;
   dealershipInfo: string;
+  agentOperatingMode: 'independent' | 'representing_business';
+  agentTradingName: string;
+  dealershipLocation: string;
+  dealershipKind: 'authorised' | 'independent';
+  dealershipVehicleTypes: string[];
+  otherBusinessDescription: string;
+  otherBusinessServices: string[];
+  availabilityDays: string[];
+  availabilityWindow: string;
   agentBrands: string[];
   agentCategories: string[];
   agentVehicleTypes: string[];
@@ -444,15 +579,204 @@ export interface ProfileStateData {
     showServiceAreas: boolean;
     showDirectPhone: boolean;
   };
-  // Verification statuses
+  // Verification statuses (strictly separate from completeness & reputation)
   idVerificationStatus: VerificationStatus;
   idDocumentLabel: string;
   businessVerificationStatus: VerificationStatus;
   businessDocumentLabel: string;
+  dealershipVerificationStatus: VerificationStatus;
+  dealershipDocumentLabel: string;
   // Security & Privacy
   biometricLogin: boolean;
   profileVisibility: 'Visible to verified matches' | 'Private';
   notifications: NotificationSettings;
+}
+
+export type PublicVerificationBadgeState =
+  | 'verified'
+  | 'pending'
+  | 'unverified'
+  | 'not_applicable';
+
+export interface BusinessVerificationBadgeDetail {
+  key: 'identity' | 'business' | 'dealership';
+  label: string;
+  state: PublicVerificationBadgeState;
+  scopeSummary: string;
+  detailNote: string;
+}
+
+export interface BusinessVerificationBadges {
+  identity: BusinessVerificationBadgeDetail;
+  business: BusinessVerificationBadgeDetail;
+  dealership: BusinessVerificationBadgeDetail;
+}
+
+export interface ReputationIndicator {
+  id:
+    | 'response'
+    | 'meeting'
+    | 'accuracy'
+    | 'progression'
+    | 'confirmed';
+  label: string;
+  statusText: string;
+  detailText: string;
+  percentage?: number;
+  hasData: boolean;
+}
+
+export interface BusinessReputationSummary {
+  hasSufficientData: boolean;
+  summaryHeadline: string;
+  summarySubline: string;
+  responseReliability: ReputationIndicator;
+  meetingReliability: ReputationIndicator | null;
+  offerAccuracy: ReputationIndicator;
+  connectionProgression: {
+    hasData: boolean;
+    summaryText: string;
+    stages: Array<{
+      stage: 'Connected' | 'Contacted' | 'Meeting Arranged' | 'Completed';
+      count: number;
+    }>;
+  };
+  confirmedTransactionsCount: number;
+  noteOnFairness: string;
+}
+
+export interface BusinessPlatformActivity {
+  completedConnectionsCount: number;
+  confirmedTransactionsCount: number;
+  activeSinceLabel: string;
+  recentActivityLabel: string;
+}
+
+export type ZaviiRank =
+  | 'Newcomer'
+  | 'Bronze'
+  | 'Silver'
+  | 'Gold'
+  | 'Platinum';
+
+export type PerformanceRatingLabel =
+  | 'Excellent'
+  | 'Good'
+  | 'Average'
+  | 'Needs Improvement';
+
+export interface PeoplesExperienceScore {
+  honestyTransparency: number;
+  professionalism: number;
+  reliability: number;
+  fairness: number;
+  overallExperience: number;
+}
+
+export interface PeoplesExperienceFeedbackItem {
+  id: string;
+  authorLabel: string;
+  contextLabel: string;
+  dateLabel: string;
+  rating: number;
+  comment: string;
+  eligible: boolean;
+}
+
+export interface PeoplesExperienceSummary {
+  hasSufficientData: boolean;
+  contributingCount: number;
+  scores: PeoplesExperienceScore | null;
+  recentFeedback: PeoplesExperienceFeedbackItem[];
+}
+
+export interface ZaviiPerformanceIndicator {
+  id:
+    | 'responsiveness'
+    | 'activity'
+    | 'offerAccuracy'
+    | 'connectionReliability'
+    | 'platformConduct';
+  label: string;
+  rating: PerformanceRatingLabel | null;
+  hasData: boolean;
+  summaryText: string;
+}
+
+export interface ZaviiPerformanceSummary {
+  hasSufficientData: boolean;
+  responsiveness: ZaviiPerformanceIndicator;
+  activity: ZaviiPerformanceIndicator;
+  offerAccuracy: ZaviiPerformanceIndicator;
+  connectionReliability: ZaviiPerformanceIndicator;
+  platformConduct: ZaviiPerformanceIndicator;
+}
+
+export interface PublicBusinessOfferItem {
+  id: string;
+  title: string;
+  yearLabel: string;
+  askingPriceDisplay: string;
+  location: string;
+  status: 'Available' | 'Accepting inquiries' | 'Viewing scheduled';
+  feeSummary: string;
+  vehicleSpecsSummary: string;
+  postedLabel: string;
+}
+
+export interface PublicBusinessProfileData {
+  id: string;
+  accountType: 'BUSINESS';
+  displayName: string;
+  businessName: string;
+  classification: BusinessClassification;
+  classificationLabel: string;
+  avatarUrl: string | null;
+  primaryCity: Exclude<ZambianCity, 'All Zambia'>;
+  primaryProvince: string;
+  about: string;
+  // Self-reported business information (conditional by classification)
+  operatingMode?: 'independent' | 'representing_business';
+  tradingName?: string;
+  dealershipName?: string;
+  dealershipLocation?: string;
+  dealershipKind?: 'authorised' | 'independent';
+  otherBusinessDescription?: string;
+  otherServices?: string[];
+  areasServed: string[];
+  experienceDuration?: string;
+  availabilityDays: string[];
+  availabilityWindow: string;
+  vehicleCategories: string[];
+  vehicleMakes: string[];
+  // Separated Trust Layers & Reputation Experience
+  rank: ZaviiRank;
+  successfulOffersCount: number;
+  memberSinceYear: string;
+  verificationBadges: BusinessVerificationBadges;
+  reputation: BusinessReputationSummary;
+  peoplesExperience: PeoplesExperienceSummary;
+  zaviiPerformance: ZaviiPerformanceSummary;
+  platformActivity: BusinessPlatformActivity;
+  publicOffers: PublicBusinessOfferItem[];
+  isRestricted?: boolean;
+  restrictionReason?: string;
+}
+
+export type ProfileReportCategory =
+  | 'Misleading business details'
+  | 'Vehicle not as described'
+  | 'Off-platform or upfront payment request'
+  | 'Suspected impersonation or scam'
+  | 'Unprofessional conduct'
+  | 'Other';
+
+export interface ProfileReportSubmission {
+  targetBusinessId: string;
+  targetBusinessName: string;
+  triggerSource: 'profile' | 'suspicious_activity';
+  category: ProfileReportCategory;
+  details: string;
 }
 
 export interface WalletTransaction {

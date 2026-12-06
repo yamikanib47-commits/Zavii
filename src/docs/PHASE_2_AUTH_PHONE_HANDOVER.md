@@ -1,104 +1,158 @@
-# Zavii Phase 2 Handover — Authentication, Onboarding & Contact Phone Identity
+# Zavii Phase 2 Handover — Personal & Business Accounts, Google OAuth & Contact Phone Identity
 
 **Target Engineer:** Zo (Phase 2 Backend & Database Implementation)  
-**Scope:** Real Clerk authentication (Email/Password + Google OAuth), session management, account creation & existing-account recognition, password recovery, user interest persistence, role & permission assignment, and independent contact phone storage, verification & duplicate protection.  
-**Phase 1 Status:** Completed as frontend UI/UX with mock accounts and local state on the `ui-ux` branch structure. Temporary Phase 1 preview controls and mock email/phone lists are documented below for replacement.
+**Scope:** Two-account backend architecture (**Personal Account** vs **Business Account**), Clerk Google OAuth for Business Accounts, server-enforced Personal single-submission allowance, anonymous Personal session cookies, Business Account 9-step profile storage, Neon PostgreSQL schema, anti-abuse controls, and independent contact phone identity.  
+**Phase 1 Status:** Completed on the `ui-ux` frontend branch with local state and clearly isolated mock preview helpers documented below for removal/replacement.
 
 ---
 
-## 1. Mental Model & Core Boundary
+## 1. Two-Account Architecture & Core Boundary
 
-Zavii separates **authentication identity** from **profile contact channels** and **marketplace roles**:
+Zavii supports **only two account types**. Email/password registration, password recovery, phone-number login, SMS login OTPs, and the legacy 3-role intent picker are **retired**.
 
-1. **Email & Password or Google OAuth authenticates the user** (`Clerk`):
-   - **Sign-Up Journey (`auth-signup` -> `auth-onboarding`):**
-     1. Screen 1 (`Welcome / Intent Selection`): user selects one or more interests (`buyer`, `seller`, `agent`) or skips.
-     2. Screen 2 (`Create Account`): user creates an account via **Email + Password** or **Continue with Google**.
-     3. Screen 3 (`First-Time User Onboarding`): user sees their carried-over interests and chooses where to start without being forced through phone or lengthy profile forms first.
-   - **Dedicated Login Journey (`auth-login` + `auth-forgot`):**
-     - Returning users sign in directly via Email + Password or Google OAuth and route straight to their existing dashboard (`consumer-dashboard` or `agent-dashboard`) or preserved contextual destination — never through registration/intent selection.
-   - **No Phone Login / No Auth OTP:** Phone numbers must **never** be used to sign in, look up an auth session, reset account access, or trigger login OTPs.
+1. **Personal Account (`accountType: 'PERSONAL'`):**
+   - **Purpose:** Occasional buyers and sellers submitting a single vehicle request or vehicle sale listing.
+   - **Zero-Auth Entry:** Users complete `PersonalAccountFlow` (`BUY` or `SELL`) without Google OAuth, email/password, or Business onboarding.
+   - **Strict Single-Submission Allowance (`initial_allowance = 1`, `used_count = 0 | 1`):**
+     - Submitting 1 qualifying Buy or Sell request creates the Personal Account record + anonymous HTTP-only session and increments `used_count = 1`.
+     - Users can edit, pause, reactivate, renew, close, review/counter/accept offers, and manage connections for that submission inside `ConsumerDashboard`.
+     - **Non-Restoring Allowance:** Deleting, cancelling, closing, or letting the submission expire **must never** reset `used_count` back to `0`.
+     - Attempting a second independent submission returns a structured limit code (`PERSONAL_ALLOWANCE_EXHAUSTED`) so the client opens `BusinessUpgradeModal` (`"Ready to do more on Zavii?"`).
+   - **Abuse & Rate-Limiting:** Server-side rate limiting across IP, browser/device fingerprint, normalized phone number, and optional Cloudflare Turnstile verification when suspicious/repeat activity is detected.
 
-2. **Phone numbers are contact information only**:
-   - Used strictly for agreed vehicle connections (`WhatsApp` / `Phone call`) after offer acceptance.
-   - Never returned on public endpoints or pre-acceptance cards/offers.
+2. **Business Account (`accountType: 'BUSINESS'`):**
+   - **Purpose:** Independent agents, dealerships, other vehicle businesses, and frequent traders managing multiple requests, offers, and connections.
+   - **Google OAuth Only (Clerk):** Every Business Account begins with **Continue with Google** (`clerk` `oauth_google`) on Step 1 of `BusinessAccountOnboarding` or on `AuthExperience` (`Welcome back.`).
+   - **Returning vs New Business User:**
+     - Returning `clerk_user_id` (or verified primary email) signs straight into the Business Dashboard without repeating onboarding.
+     - New Google sign-ins proceed through Steps 2–9 (`Activity Direction` -> `Personal Info` -> `Location` -> `Business Classification` -> `Conditional Details` -> `Availability & Coverage` -> `Discovery Source` -> `Review & Terms`).
+   - **Business Classifications (`INDEPENDENT_AGENT` | `DEALERSHIP` | `OTHER`):**
+     - `INDEPENDENT_AGENT`: optional license/registration number, specialization, years active, bio.
+     - `DEALERSHIP`: business/dealership name, business registration number, physical address, primary contact, inventory type/size, website/social links.
+     - `OTHER`: custom description (e.g. fleet broker, importer, finance/logistics partner), optional company name & notes.
+   - **Never Auto-Merge Personal & Business Accounts by Phone:** If a user upgrades from a Personal Account (`upgradeClaimPending` / `upgrade_claim_tokens`), carry an explicit authenticated upgrade claim token rather than silently merging accounts based on matching `+260` phone digits.
+
+3. **Contact Phone Identity (Contact Only, Never Auth):**
+   - Zambian mobile numbers are normalized server-side to E.164 (`+260XXXXXXXXX` from 9 local digits via the same rules as `src/utils/phoneValidation.ts`).
+   - Phone numbers are **never** used to sign in, reset access, or trigger auth OTPs, and stay hidden from agents/dealers until an offer is accepted and a connection opens.
 
 ---
 
 ## 2. Phase 1 UI Files & Components
 
-- `src/components/auth/AuthExperience.tsx` — Dedicated 3-screen Sign-Up flow (`signup-intent`, `signup-account`, `onboarding`), independent Login (`login`), and Password Recovery (`forgot-password`).
-- `src/components/auth/mockAuthStore.ts` — Phase 1 mock email directory, validation rules, and scenario builders (replace with Clerk APIs in Phase 2).
-- `src/components/auth/InlineAccountConnector.tsx` — Shared inline Email/Password + Google OAuth connector used inside request/onboarding wizards.
-- `src/components/ContextualAuthModal.tsx` — Contextual mid-journey auth modal (accept offer, view offers, agent opportunity gate).
-- `src/components/Modals.tsx` (`SignInModal`) — Agent workspace modal login.
-- `src/components/GoogleSignInButton.tsx` — Reusable Google OAuth button.
-- `src/components/BuyerRequestFlow.tsx`, `src/components/SellerRequestFlow.tsx`, `src/components/AgentOnboardingFlow.tsx` — Multi-step request & agent application wizards.
-- `src/components/profile/ProfileSectionsAccount.tsx` (`SecurityPrivacySection`) — Displays connected Email/Password or Google OAuth method independently from contact phone status.
+- `src/types/leads.ts` — `AccountType` (`PERSONAL | BUSINESS`), `PersonalSubmissionType`, `BusinessClassification`, `BusinessActivityPreference`, `PersonalParticipationRecord`, `BusinessAccountProfile`, `AuthSession`.
+- `src/components/personal/PersonalAccountFlow.tsx` — Zero-auth Buy (`BUY`) and Sell (`SELL`) submission flow, single question-group per screen, editable review, mock CAPTCHA/abuse preview, and confirmation card.
+- `src/components/business/BusinessAccountOnboarding.tsx` — 9-step Business onboarding starting with Google OAuth on Step 1 and ending with editable Review & Terms on Step 9.
+- `src/components/auth/AuthExperience.tsx` — Unified Business Login screen (`Welcome back.`, `Continue with Google`, `Create Business Account`, `Start without an account`).
+- `src/components/auth/BusinessUpgradeModal.tsx` — Prompt displayed whenever a Personal Account attempts a second submission.
+- `src/components/ContextualAuthModal.tsx` — Contextual Google OAuth modal for Business actions (`Continue with Google`, `Create Business Account`, `Find or sell a single car`).
+- `src/components/Modals.tsx` (`SignInModal`) — In-workspace Google sign-in modal.
+- `src/components/auth/InlineAccountConnector.tsx` — Google OAuth connector helper.
+- `src/components/auth/mockAuthStore.ts` — Phase 1 mock session builders, `canPersonalAccountSubmitNew`, and `checkMockPersonalSubmissionAbuse` (replace with real backend APIs in Phase 2).
+- `src/components/landing/LandingPage.tsx` — Two-account entry section (`Find or Sell a Vehicle` vs `Business Account`), guest browsing, and Phase 1 footer Admin access.
+- `src/components/ConsumerDashboard.tsx` & `src/App.tsx` — Personal single-submission ledger enforcement across active/paused/closed/deleted states.
 
 ---
 
-## 3. Phase 2 Implementation Requirements (Zo)
+## 3. Phase 2 Backend & Database Requirements (Zo)
 
-### 3.1 Clerk Email & Password Authentication
-- Wire `Create Account` (`AuthExperience.tsx`, `InlineAccountConnector.tsx`) to Clerk `signUp.create({ emailAddress, password })` and email verification if configured.
-- Wire `Log In` (`AuthExperience.tsx`, `ContextualAuthModal.tsx`, `Modals.tsx`) to Clerk `signIn.create({ identifier: email, password })`.
-- Enforce server-side password policy (minimum 8 characters, mixed character types) and surface clear validation messages for weak passwords and incorrect credentials.
+### 3.1 Clerk Google OAuth & Business Session Management
+- Wire `GoogleSignInButton` (`AuthExperience.tsx`, `BusinessAccountOnboarding.tsx`, `ContextualAuthModal.tsx`, `Modals.tsx`) to Clerk `oauth_google` (`auth/sso-callback`).
+- Handle user-cancelled OAuth popups and network errors gracefully with retry state while preserving onboarding step data.
+- Validate Clerk `HttpOnly`, `SameSite=Lax` session JWTs via server middleware on all protected Business `/api/*` endpoints.
+- Look up Business Accounts by `clerk_user_id`:
+  - Existing completed Business Account -> restore full `business_accounts` + `business_activity_preferences` and route to Business Dashboard.
+  - Incomplete Business onboarding -> resume or complete `POST /api/business/onboarding`.
 
-### 3.2 Google OAuth Integration
-- Connect `Continue with Google` (`GoogleSignInButton`) to Clerk's Google OAuth strategy (`oauth_google`) with proper redirect/callback URLs (`auth/sso-callback`).
-- Handle OAuth cancellation (`oauth-error` / user closed popup) and transient network failures gracefully with retry UI and intact form state.
+### 3.2 Recommended Neon PostgreSQL Schema
+```sql
+CREATE TABLE personal_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reference_code TEXT NOT NULL UNIQUE,
+  session_token_hash TEXT NOT NULL UNIQUE,
+  full_name TEXT NOT NULL,
+  phone_e164 TEXT NOT NULL,
+  preferred_contact TEXT NOT NULL CHECK (preferred_contact IN ('WhatsApp', 'Phone call')),
+  country TEXT NOT NULL DEFAULT 'Zambia',
+  province TEXT NOT NULL,
+  city TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
-### 3.3 Session Management
-- Rely on Clerk session tokens (`HttpOnly`, `SameSite=Lax`, short-lived JWT + rotating refresh session).
-- Validate Clerk JWT / session server-side via middleware on all protected `/api/*` routes.
-- Reject unauthenticated or expired sessions cleanly (`401`) so the client restores login without losing intended destination context (e.g., pending offer acceptance).
+CREATE TABLE personal_participation_ledger (
+  personal_account_id UUID PRIMARY KEY REFERENCES personal_accounts(id) ON DELETE CASCADE,
+  initial_allowance INTEGER NOT NULL DEFAULT 1 CHECK (initial_allowance = 1),
+  used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0 AND used_count <= 1),
+  associated_submission_id UUID,
+  associated_submission_type TEXT CHECK (associated_submission_type IN ('BUY', 'SELL')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'PAUSED', 'CLOSED', 'EXPIRED')),
+  deleted_or_expired_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
-### 3.4 Account Creation & Existing Account Recognition
-- **Duplicate Email on Sign-Up:** When registering with an email already belonging to an existing account (via Email/Password or Google), return a conflict (`409` / Clerk `form_identifier_exists`) and offer direct switching to **Log in**.
-- **Google Account Already Linked:** When a user selects `Continue with Google` on the Sign-Up screen using a Google identity that already has a Zavii account, recognise the existing account and sign them straight into their returning experience (or guide them cleanly into Login without creating a duplicate account).
-- **Returning vs New User Branching:**
-  - Look up user by `clerk_user_id` (and verified primary `email`).
-  - Returning user: restore authoritative `role`, `interests`, `agent_status`, `account_status`, and `phone_verification_status`, bypassing first-time intent/onboarding screens.
-  - New user: create database user record (`email_verified`, `phone_verification_status = 'not_added'`), persist initial `interests[]`, and transition to onboarding completion.
+CREATE TABLE business_accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  clerk_user_id TEXT NOT NULL UNIQUE,
+  google_email TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  phone_e164 TEXT NOT NULL,
+  country TEXT NOT NULL DEFAULT 'Zambia',
+  province TEXT NOT NULL,
+  city TEXT NOT NULL,
+  classification TEXT NOT NULL CHECK (classification IN ('INDEPENDENT_AGENT', 'DEALERSHIP', 'OTHER')),
+  business_name TEXT,
+  classification_details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  availability_schedule TEXT NOT NULL,
+  operating_locations TEXT[] NOT NULL DEFAULT '{}',
+  discovery_source TEXT NOT NULL,
+  discovery_source_other TEXT,
+  account_status TEXT NOT NULL DEFAULT 'active',
+  terms_accepted_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
-### 3.5 Password Recovery
-- Connect `Forgot password?` (`auth-forgot` in `AuthExperience.tsx` and `ContextualAuthModal.tsx`) to Clerk's reset-password email flow (`strategy: 'reset_password_email_code'` or magic link).
-- Ensure reset confirmation copy never leaks whether an arbitrary email exists beyond standard anti-enumeration security guidance.
+CREATE TABLE business_activity_preferences (
+  business_account_id UUID PRIMARY KEY REFERENCES business_accounts(id) ON DELETE CASCADE,
+  activity_direction TEXT NOT NULL CHECK (activity_direction IN ('BUY', 'SELL', 'BOTH')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
-### 3.6 User Interest Persistence
-- Persist `interests` selected on Sign-Up Screen 1 (`buyer`, `seller`, `agent`, multi-select) in the `users` table (e.g. `interests text[] NOT NULL DEFAULT '{buyer}'`).
-- Sync updates made on Screen 3 (`You're in` onboarding adjustment pills) via `PATCH /api/users/me/interests` so returning sessions remember multi-intent preferences without locking users into a single role permanently.
+CREATE TABLE upgrade_claim_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  personal_account_id UUID NOT NULL REFERENCES personal_accounts(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  claimed_by_business_id UUID REFERENCES business_accounts(id),
+  expires_at TIMESTAMPTZ NOT NULL,
+  claimed_at TIMESTAMPTZ
+);
+```
 
-### 3.7 Role & Permission Assignment
-- **Server-authoritative roles (`role`: `'buyer' | 'seller' | 'agent'`):**
-  - Never allow client requests to self-promote `agent_status` to `'approved'` or `role` to `'admin'`.
-  - Selecting `'agent'` interest during sign-up only indicates intent; sending offers and accessing the private agent workspace remain gated until an administrator sets `agent_status = 'approved'` after reviewing `AgentOnboardingFlow` verification details.
-  - Buyers and sellers can switch between buying/selling flows freely while preserving their respective requests, offers, and connections.
+### 3.3 Personal Account Session & Allowance Enforcement
+- `POST /api/personal/submissions`:
+  - Validate normalized `+260` mobile number and submission fields.
+  - Check existing anonymous HTTP-only `zavii_personal_session` cookie (and IP/device/phone abuse heuristics).
+  - Run transactional check on `personal_participation_ledger`: if `used_count >= initial_allowance`, return `403 { code: 'PERSONAL_ALLOWANCE_EXHAUSTED' }` regardless of whether the previous submission is `ACTIVE`, `CLOSED`, `EXPIRED`, or deleted.
+  - Require verified Cloudflare Turnstile token whenever repeat-phone/IP/device risk threshold is crossed; reject excessive bursts with `429`.
+  - Issue `HttpOnly; SameSite=Lax; Secure` anonymous Personal session token so the user can return to edit/manage their single submission, review offers, and manage connections.
+- `DELETE /api/personal/submissions/:id` & `PATCH /api/personal/submissions/:id/close`:
+  - Mark submission closed/deleted and increment `deleted_or_expired_count`, **never decrementing `used_count`**.
 
-### 3.8 Independent Contact Phone Storage
-- Store contact phone numbers in `users.phone_number` (normalized E.164 `+260XXXXXXXXX`), completely decoupled from `clerk_user_id` and `email`.
-- Validate Zambian mobile numbers server-side using the same rules as `src/utils/phoneValidation.ts`.
-- Never require a phone number during account registration (`auth-signup`) — users can enter Zavii with Email/Password or Google alone and add a phone number later when submitting a request, applying as an agent, or editing Profile.
-- Update `/api/requests/guest` in `server.ts` to verify the authenticated Clerk session rather than legacy unauthenticated guest OTP checks, while keeping server-side legal consent logging linked to `user_id`.
+### 3.4 Explicit Personal-to-Business Upgrade Linking
+- When a Personal user clicks **Create Business Account** in `BusinessUpgradeModal`, `ConsumerDashboard`, or `ProfileOverviewSection`:
+  - Issue a short-lived signed `upgrade_claim_token` tied to their active `zavii_personal_session`.
+  - After Google OAuth completes in `BusinessAccountOnboarding`, submit the `upgrade_claim_token` explicitly to `POST /api/business/onboarding` to offer linking their existing Personal submission to their new Business Account.
+  - **Never** match or merge Personal and Business records solely by `phone_e164`.
 
-### 3.9 Phone Verification & Duplicate Protection
-- **Never auto-verify:** Newly added or edited phone numbers always start with `phone_verified = false` and `phone_verification_status = 'pending_verification'`. Transition to `'verified'` only after a completed SMS/WhatsApp verification challenge.
-- **Unique Active Verified Phone Index:**
-  ```sql
-  CREATE UNIQUE INDEX uniq_active_verified_phone
-  ON users (phone_number)
-  WHERE phone_verified = true AND phone_verification_status = 'verified' AND phone_number IS NOT NULL;
-  ```
-- **Duplicate Phone Protection & Transfer Privacy:**
-  - When `POST /api/profile/phone` detects an already-verified number on another account, return `409 Conflict` (`{ code: 'PHONE_ALREADY_CLAIMED', transferEligible: true }`) **without** exposing owner PII.
-  - Support `phone_transfer_requests` (`transfer` and `lost_access_recovery`) where only the original authenticated owner (`current_owner_user_id`) or Trust & Safety admin can release/transfer the number transactionally.
+### 3.5 Unique Verified Contact Phone Rules (Business & Verified Profiles)
+- Newly added phone numbers default to `phone_verified = false` (`pending_verification`) until confirmed via WhatsApp/SMS contact verification (distinct from login!).
+- Maintain unique verified phone protection and `phone_transfer_requests` without leaking existing owner PII.
 
 ---
 
 ## 4. Phase 1 Mock Helpers to Remove in Phase 2
 
-1. `src/components/auth/mockAuthStore.ts` (`EXISTING_REGISTERED_EMAILS`, `buildMockSession`, `lookupMockScenarioByEmail`, simulated password checks).
-2. Collapsible `Preview auth edge cases` and `Preview account scenarios` sections in `AuthExperience.tsx`, `ContextualAuthModal.tsx`, and `Modals.tsx` (`SignInModal`).
-3. `SIMULATED_CLAIMED_ZAMBIAN_PHONES` and `Test duplicate (+260 97 555 0199)` in `src/components/profile/profileDefaults.ts` and `src/components/profile/ProfileSectionsPrimary.tsx`.
-4. Simulated `setTimeout` triggers inside `InlineAccountConnector.tsx`.
+1. `src/components/auth/mockAuthStore.ts` (`EXISTING_BUSINESS_GOOGLE_EMAILS`, `buildMockSession`, `buildPersonalSession`, `buildBusinessSession`, `checkMockPersonalSubmissionAbuse`).
+2. `Preview security check trigger` toggle and simulated CAPTCHA checkbox in `src/components/personal/PersonalAccountFlow.tsx`.
+3. `Preview account scenarios` / `Preview Google OAuth outcomes` collapsible controls in `src/components/auth/AuthExperience.tsx`, `src/components/business/BusinessAccountOnboarding.tsx`, `src/components/ContextualAuthModal.tsx`, and `src/components/Modals.tsx` (`SignInModal`).
+4. `SIMULATED_CLAIMED_ZAMBIAN_PHONES` and duplicate test helpers in `src/components/profile/profileDefaults.ts` and `src/components/profile/ProfileSectionsPrimary.tsx`.
+5. Simulated `setTimeout` delays inside `src/components/auth/InlineAccountConnector.tsx`.

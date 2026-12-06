@@ -105,31 +105,37 @@ export const LandingModals: React.FC<LandingModalsProps> = ({ modal, onClose }) 
           )}
 
           {modal.type === 'privacy' && (
-            <>
-              <p>
-                Zavii collects only the details required to coordinate vehicle sourcing requests, seller mandates, and early-access notifications.
-              </p>
-              <p>
-                Private contact numbers and emails are never shown publicly on request cards. Contact details are shared only after both sides accept an offer and get connected.
-              </p>
-              <p>
-                Waitlist entries are used solely to notify you about early access and launch availability in your selected Zambian city.
-              </p>
-            </>
+            <ul className="space-y-3 text-[13px]">
+              <li className="rounded-[14px] bg-[#F3F5F8] p-3.5">
+                <span className="font-semibold text-[#0F1633] block">What we collect</span>
+                Only details needed to coordinate requests, offers, and launch alerts.
+              </li>
+              <li className="rounded-[14px] bg-[#F3F5F8] p-3.5">
+                <span className="font-semibold text-[#0F1633] block">Phone privacy</span>
+                Numbers stay hidden on requests until both sides accept an offer.
+              </li>
+              <li className="rounded-[14px] bg-[#F3F5F8] p-3.5">
+                <span className="font-semibold text-[#0F1633] block">Early access alerts</span>
+                Waitlist contacts are used only for launch updates in your city.
+              </li>
+            </ul>
           )}
 
           {modal.type === 'terms' && (
-            <>
-              <p>
-                Zavii is a vehicle transaction coordination platform connecting buyers, sellers, and independent agents. Zavii is not a dealership, does not hold vehicle inventory, and does not process vehicle purchase funds.
-              </p>
-              <p>
-                Buyers pay sellers directly and agreed agent commissions are settled between the relevant parties according to the terms confirmed at offer acceptance.
-              </p>
-              <p>
-                Users must submit accurate vehicle requirements, genuine offers, and truthful identity verification information.
-              </p>
-            </>
+            <ul className="space-y-3 text-[13px]">
+              <li className="rounded-[14px] bg-[#F3F5F8] p-3.5">
+                <span className="font-semibold text-[#0F1633] block">Platform role</span>
+                Zavii connects buyers, sellers, and agents — we do not hold vehicles or handle purchase funds.
+              </li>
+              <li className="rounded-[14px] bg-[#F3F5F8] p-3.5">
+                <span className="font-semibold text-[#0F1633] block">Direct settlement</span>
+                Buyers pay sellers directly; commissions settle on the agreed offer terms.
+              </li>
+              <li className="rounded-[14px] bg-[#F3F5F8] p-3.5">
+                <span className="font-semibold text-[#0F1633] block">Accurate details</span>
+                Submit genuine vehicle details, offers, and verification info.
+              </li>
+            </ul>
           )}
         </div>
       </div>

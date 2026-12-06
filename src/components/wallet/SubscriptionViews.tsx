@@ -128,7 +128,7 @@ export const PlansComparisonView: React.FC<PlansComparisonProps> = ({
               Agent Membership Plans
             </h1>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Compare daily connection limits, visibility, and support to pick the pass that matches your pace.
+              Pick a daily connection limit that fits your pace.
             </p>
           </div>
           <span className="px-3 py-1 rounded-full bg-[#F3F5F8] text-[#4C5570] text-[11px] font-medium shrink-0">
@@ -349,7 +349,7 @@ export const PlansComparisonView: React.FC<PlansComparisonProps> = ({
         </div>
 
         <p className="mt-4 text-[11.5px] text-[#6E758A]">
-          All plans include free browsing and offer sending. Displayed ZMW prices are provisional until final pricing is confirmed; real Mobile Money billing launches later.
+          Browsing and offers are always free. Provisional ZMW demo pricing — live Mobile Money billing launches later.
         </p>
       </div>
     </div>
@@ -479,7 +479,7 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
           </div>
 
           <p className="text-[11.5px] text-[#6E758A]">
-            Provisional pricing shown for preview. Live Mobile Money billing and renewals will be introduced later.
+            Provisional demo pricing — live Mobile Money billing launches later.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -686,7 +686,7 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
               ))}
             </ul>
             <p className="text-[11.5px] text-[#6E758A] pt-1 border-t border-[#E7EAF2]">
-              Simulated switch: Your new plan preview updates immediately; real billing starts on {subscription.nextRenewalDate} once live payments launch.
+              Demo switch updates now — real billing starts later ({subscription.nextRenewalDate}).
             </p>
           </div>
 
@@ -874,8 +874,8 @@ export const ManageSubscriptionView: React.FC<ManageSubscriptionProps> = ({
             <SubscriptionStatusBadge status="Cancelled" />
           </div>
           <p className="text-[13px] text-[#6E758A] leading-relaxed">
-            Auto-renewal is turned off. Your paid access remains active until{' '}
-            <strong className="text-[#0F1633]">{subscription.nextRenewalDate}</strong>, and your existing connection credits remain untouched.
+            Auto-renew is off. Access stays active until{' '}
+            <strong className="text-[#0F1633]">{subscription.nextRenewalDate}</strong>, and credits stay safe.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <button

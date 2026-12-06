@@ -267,21 +267,27 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
           <div className="py-3 flex items-center justify-between gap-3">
             <div>
               <div className="text-[13.5px] font-medium text-[#0F1633]">
-                {session.authProvider === 'email'
-                  ? 'Email & password sign-in'
-                  : 'Google OAuth sign-in'}
+                {session.accountType === 'BUSINESS'
+                  ? 'Google OAuth sign-in'
+                  : 'Personal submission access'}
               </div>
               <div className="text-[12px] text-[#6E758A]">
-                {session.email || 'Connected account email'}
+                {session.accountType === 'BUSINESS'
+                  ? session.email || 'Connected Google account'
+                  : session.personalParticipation?.referenceCode
+                  ? `Linked to ${session.personalParticipation.referenceCode} (no password required)`
+                  : 'Single-submission access without login credentials'}
               </div>
             </div>
-            <StatusBadge status="Verified" />
+            <StatusBadge
+              status={session.accountType === 'BUSINESS' ? 'Verified' : 'Submitted'}
+            />
           </div>
 
           <div className="py-3 flex items-center justify-between gap-3">
             <div>
               <div className="text-[13.5px] font-medium text-[#0F1633]">
-                Contact phone verification
+                Contact phone status
               </div>
               <div className="text-[12px] text-[#6E758A] tabular-nums">
                 {session.phone || 'No contact phone number added'}
@@ -322,7 +328,9 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
         </div>
 
         <div className="rounded-[12px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12px] text-[#6E758A] leading-relaxed">
-          Your Zavii account signs in with email &amp; password or Google OAuth — never with a phone number or SMS login OTP. Your phone number is saved strictly as contact info for agreed connections.
+          {session.accountType === 'BUSINESS'
+            ? 'Business accounts sign in with Google — never with a phone number or SMS code.'
+            : 'Personal accounts never need a password, Google sign-in, or SMS code.'}
         </div>
       </div>
 
@@ -355,7 +363,10 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
                   Current browser · {session.city}, Zambia
                 </div>
                 <div className="text-[11.5px] text-[#6E758A]">
-                  Active now · {session.authProvider === 'email' ? 'Email & password' : 'Google OAuth'}
+                  Active now ·{' '}
+                  {session.accountType === 'BUSINESS'
+                    ? 'Google OAuth'
+                    : 'Personal session'}
                 </div>
               </div>
             </div>
@@ -415,9 +426,9 @@ export const SecurityPrivacySection: React.FC<SecurityPrivacyProps> = ({
           <Lock className="w-4 h-4 text-[#118C5B] shrink-0 mt-0.5" />
           <div className="text-[11.5px] text-[#4C5B63] leading-relaxed">
             <strong className="text-[#0F1633] block mb-0.5">
-              How ZAVII protects your contact details
+              Contact privacy
             </strong>
-            Buyers&apos; and sellers&apos; phone numbers and email addresses are never exposed to agents during request discovery. Only after an offer is accepted and terms agreed does ZAVII unlock direct contact for that connection.
+            Phone numbers stay hidden until you accept an offer and confirm terms.
           </div>
         </div>
       </div>
@@ -582,9 +593,9 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
               Before you delete your account:
             </div>
             <ul className="list-disc pl-4 space-y-0.5">
-              <li>Active open requests are closed and stopped from receiving new offers.</li>
-              <li>Existing connections remain accessible to counter-parties for dispute resolution.</li>
-              <li>Agreed connection, commission, and payment records may be retained for legitimate legal and operational compliance.</li>
+              <li>Open requests close immediately.</li>
+              <li>Active connections remain visible to the other party.</li>
+              <li>Completed deal and payment records are kept for legal compliance.</li>
             </ul>
           </div>
         </div>
@@ -643,7 +654,7 @@ export const AccountManagementSection: React.FC<AccountManagementProps> = ({
               <h3 className="text-[17px] font-semibold">Confirm account deletion request</h3>
             </div>
             <p className="text-[12.5px] text-[#6E758A] leading-relaxed">
-              Pending requests will close. Completed connection and transaction records are retained where required for legal and dispute-resolution purposes rather than silently erased.
+              Open requests will close. Completed deal and payment records are kept where legally required.
             </p>
             <div>
               <label className="block text-[11.5px] font-medium text-[#0F1633] mb-1">
@@ -744,9 +755,11 @@ export const HelpSupportSection: React.FC<HelpSupportProps> = ({
         <Shield className="w-5 h-5 text-[#66F7C2] shrink-0 mt-0.5" />
         <div>
           <h3 className="text-[15px] font-semibold">ZAVII Safety Guidance</h3>
-          <p className="text-[12.5px] text-white/75 mt-1 leading-relaxed">
-            Always inspect the car, check ZRA customs clearance and the original white book in person in a safe public place, and agree on the fee inside Zavii before paying anyone.
-          </p>
+          <ul className="mt-2 space-y-1 text-[12.5px] text-white/80">
+            <li>• Inspect the car in a safe public place.</li>
+            <li>• Verify ZRA clearance and the original white book.</li>
+            <li>• Agree the fee inside Zavii before paying anyone.</li>
+          </ul>
         </div>
       </div>
 

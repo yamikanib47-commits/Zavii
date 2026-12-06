@@ -44,6 +44,7 @@ import {
   ErrorStateCard,
   UnavailableContentCard,
 } from './feedback/StatePrimitives';
+import { resolvePublicBusinessProfileByName } from '../data/businessProfiles';
 
 interface ConsumerDashboardProps {
   session: AuthSession;
@@ -71,6 +72,8 @@ interface ConsumerDashboardProps {
   onReportConnectionIssue?: (connId: string, reason: string) => void;
   onCancelConnection: (connId: string) => void;
   onUpdateSession: (patch: Partial<AuthSession>) => void;
+  canCreateNewSubmission?: boolean;
+  onRequireBusinessUpgrade?: () => void;
   onStartFindCar: () => void;
   onStartSellCar: () => void;
   onSwitchToAgent: () => void;
@@ -82,6 +85,10 @@ interface ConsumerDashboardProps {
     clearDetails?: boolean;
     nonce: number;
   } | null;
+  onInspectBusinessProfile?: (
+    businessName: string,
+    offerContext?: ConsumerOffer
+  ) => void;
   onViewContextChange?: (ctx: {
     tab: 'requests' | 'offers' | 'connections' | 'profile';
     activeRequestId: string | null;
@@ -143,6 +150,8 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   onReportConnectionIssue,
   onCancelConnection,
   onUpdateSession,
+  canCreateNewSubmission = true,
+  onRequireBusinessUpgrade,
   onStartFindCar,
   onStartSellCar,
   onSwitchToAgent,
@@ -150,6 +159,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   onOpenHelp,
   onReplayTour,
   requestedTab = null,
+  onInspectBusinessProfile,
   onViewContextChange,
 }) => {
   const [activeTab, setActiveTab] = useState<ConsumerTab>('offers');
@@ -209,6 +219,22 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
     showNotificationCentre,
     onViewContextChange,
   ]);
+
+  const handleGatedFindCar = () => {
+    if (!canCreateNewSubmission && onRequireBusinessUpgrade) {
+      onRequireBusinessUpgrade();
+      return;
+    }
+    onStartFindCar();
+  };
+
+  const handleGatedSellCar = () => {
+    if (!canCreateNewSubmission && onRequireBusinessUpgrade) {
+      onRequireBusinessUpgrade();
+      return;
+    }
+    onStartSellCar();
+  };
 
   // PHASE 2 (Zo): Replace timed refresh with real API fetch + error handling.
   const handleRefreshWorkspace = () => {
@@ -563,7 +589,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             <button
               type="button"
               data-tour="consumer-new-request"
-              onClick={session.role === 'seller' ? onStartSellCar : onStartFindCar}
+              onClick={session.role === 'seller' ? handleGatedSellCar : handleGatedFindCar}
               className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12.5px] font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -675,6 +701,31 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
           />
         ) : (
           <>
+        {session.accountType === 'PERSONAL' && (
+          <div className="max-w-3xl mb-4 rounded-[18px] bg-white border border-[#E7EAF2] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-[12.5px] text-[#4C5570]">
+              <span className="font-semibold text-[#0F1633]">Personal Account</span>
+              {session.personalParticipation?.referenceCode && (
+                <span className="tabular-nums text-[#6E758A]">
+                  {' '}
+                  · Ref {session.personalParticipation.referenceCode}
+                </span>
+              )}
+              <span className="hidden sm:inline">
+                {' '}
+                · Single-submission access (edit or manage anytime)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onRequireBusinessUpgrade || onSwitchToAgent}
+              className="text-[12px] font-semibold text-[#0E7A50] hover:underline cursor-pointer"
+            >
+              Upgrade to Business Account →
+            </button>
+          </div>
+        )}
+
         {session.accountStatus && session.accountStatus !== 'active' && (
           <div className="max-w-3xl mb-4">
             <AccessRestrictionBanner
@@ -739,6 +790,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
               setSelectedOfferId(null);
               setActiveTab('offers');
             }}
+            onInspectBusinessProfile={onInspectBusinessProfile}
           />
         )}
 
@@ -773,7 +825,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 <button
                   type="button"
                   data-tour="consumer-new-request"
-                  onClick={onStartFindCar}
+                  onClick={handleGatedFindCar}
                   className="px-4 py-2 rounded-full bg-[#0F1633] text-white text-[12.5px] font-medium hover:bg-[#1B254F] cursor-pointer"
                 >
                   + Find a Car
@@ -781,7 +833,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 <button
                   type="button"
                   data-tour="consumer-sell-car-btn"
-                  onClick={onStartSellCar}
+                  onClick={handleGatedSellCar}
                   className="px-4 py-2 rounded-full bg-white border border-[#DCE0EE] text-[#0F1633] text-[12.5px] font-medium hover:bg-[#F8F9FC] cursor-pointer"
                 >
                   + Sell My Car
@@ -836,13 +888,13 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 }
                 onPrimary={
                   requests.length === 0
-                    ? onStartFindCar
+                    ? handleGatedFindCar
                     : () => setRequestFilter('All')
                 }
                 secondaryLabel={
                   requests.length === 0 ? 'Sell My Car' : undefined
                 }
-                onSecondary={requests.length === 0 ? onStartSellCar : undefined}
+                onSecondary={requests.length === 0 ? handleGatedSellCar : undefined}
               />
             ) : (
               <div className="space-y-3.5">
@@ -1002,6 +1054,19 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             viewerRole="requester"
             hasConnection={connections.length > 0}
             accountStatus={session.accountStatus || 'active'}
+            counterpartyIsBusiness
+            counterpartyProfile={resolvePublicBusinessProfileByName(
+              activeOfferDetail.agentName
+            )}
+            onViewCounterpartyProfile={
+              onInspectBusinessProfile
+                ? () =>
+                    onInspectBusinessProfile(
+                      activeOfferDetail.agentName,
+                      activeOfferDetail
+                    )
+                : undefined
+            }
             onResolveRestriction={() => {
               setSelectedOfferId(null);
               if (session.accountStatus === 'unverified') {
@@ -1116,9 +1181,19 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                       key={co.id}
                       className="rounded-xl bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12.5px] space-y-1.5"
                     >
-                      <div className="font-semibold text-[#0F1633]">
-                        {co.agentName}
-                      </div>
+                      {onInspectBusinessProfile ? (
+                        <button
+                          type="button"
+                          onClick={() => onInspectBusinessProfile(co.agentName, co)}
+                          className="font-semibold text-[#0F1633] hover:text-[#118C5B] hover:underline text-left cursor-pointer"
+                        >
+                          {co.agentName}
+                        </button>
+                      ) : (
+                        <div className="font-semibold text-[#0F1633]">
+                          {co.agentName}
+                        </div>
+                      )}
                       <div className="text-[#0F1633]">{co.title}</div>
                       <div className="flex justify-between pt-1 border-t border-[#E7EAF2]">
                         <span className="text-[#6E758A]">Price</span>
@@ -1168,7 +1243,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 }
                 onPrimary={
                   offers.length === 0
-                    ? onStartFindCar
+                    ? handleGatedFindCar
                     : () => {
                         setOfferRequestFilterId(null);
                         setOfferFilter('All');
@@ -1216,6 +1291,11 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                       verified
                       verifiedLabel="Verified"
                       footerBold={offer.agentName}
+                      onFooterBoldClick={
+                        onInspectBusinessProfile
+                          ? () => onInspectBusinessProfile(offer.agentName, offer)
+                          : undefined
+                      }
                       footerMuted={offer.refCode || offer.location}
                       secondaryAction={
                         isActionRequired ? (
@@ -1279,6 +1359,11 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             }
             onCancelConnection={onCancelConnection}
             onBackToOpportunities={() => handleTabSelect('offers')}
+            onViewPartyProfile={
+              onInspectBusinessProfile
+                ? (partyName) => onInspectBusinessProfile(partyName)
+                : undefined
+            }
           />
         )}
 

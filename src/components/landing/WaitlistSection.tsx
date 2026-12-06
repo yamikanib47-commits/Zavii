@@ -266,11 +266,11 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
           <dl className="mt-7 space-y-3 border-t border-white/10 pt-6 text-[13px] text-white/80">
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-[#66F7C2] shrink-0 mt-0.5" />
-              <span>No full Zavii account required to join the waitlist</span>
+              <span>No account required to join the waitlist</span>
             </div>
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-[#66F7C2] shrink-0 mt-0.5" />
-              <span>Early onboarding for car buyers, sellers, dealers, and vehicle agents</span>
+              <span>Priority onboarding for buyers, sellers, dealers, and agents</span>
             </div>
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-[#66F7C2] shrink-0 mt-0.5" />
@@ -301,8 +301,8 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
                   You&apos;re on the early-access list
                 </h3>
                 <p className="text-[13.5px] text-[#5C647A] mt-1.5 leading-relaxed">
-                  Thanks, <span className="font-semibold text-[#0F1633]">{confirmed.name}</span>. We&apos;ve saved your spot for{' '}
-                  <span className="font-semibold text-[#0F1633]">{confirmed.location}</span> and will reach out on WhatsApp or phone as early access opens.
+                  Thanks, <span className="font-semibold text-[#0F1633]">{confirmed.name}</span>. Your spot in{' '}
+                  <span className="font-semibold text-[#0F1633]">{confirmed.location}</span> is saved — we&apos;ll message you when early access opens.
                 </p>
               </div>
 
@@ -524,7 +524,7 @@ export const WaitlistSection: React.FC<WaitlistSectionProps> = ({
                         htmlFor="waitlist-access-select"
                         className="block text-[12.5px] font-semibold text-[#0F1633] mb-1.5"
                       >
-                        Do you currently have access to vehicles, or do you mainly source on request?
+                        Vehicle sourcing approach
                       </label>
                       <select
                         id="waitlist-access-select"

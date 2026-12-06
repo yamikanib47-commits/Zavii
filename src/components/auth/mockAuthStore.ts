@@ -1,115 +1,168 @@
-import { AuthSession, UserInterest, UserRole } from '../../types/leads';
+import {
+  AuthSession,
+  BusinessAccountProfile,
+  BusinessClassification,
+  PersonalParticipationRecord,
+  PersonalSubmissionType,
+  ZambianCity,
+} from '../../types/leads';
+import {
+  formatZambianLocalDigits,
+  normalizeZambianMobileDigits,
+} from '../../utils/phoneValidation';
 
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function isValidEmail(email: string): boolean {
-  return EMAIL_REGEX.test(email.trim());
-}
-
-export function validatePasswordStrength(password: string): string | null {
-  if (!password) return 'Enter a password to continue.';
-  if (password.length < 8) {
-    return 'Use at least 8 characters for your password.';
-  }
-  const hasLetter = /[A-Za-z]/.test(password);
-  const hasNumberOrSymbol = /[\d\W_]/.test(password);
-  if (!hasLetter || !hasNumberOrSymbol) {
-    return 'Include at least one letter and one number or symbol.';
-  }
-  return null;
-}
-
-export function deriveDisplayNameFromEmail(email: string): string {
-  const local = email.split('@')[0] || 'Zavii Member';
-  const parts = local
-    .replace(/[._-]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (parts.length === 0) return 'Zavii Member';
-  return parts
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(' ');
-}
-
-export function resolvePrimaryRoleFromInterests(
-  interests: UserInterest[]
-): UserRole {
-  if (interests.includes('agent') && interests.length === 1) return 'agent';
-  if (interests.includes('seller') && !interests.includes('buyer')) {
-    return 'seller';
-  }
-  return 'buyer';
-}
-
-export type MockLoginScenario =
-  | 'returning-buyer'
-  | 'returning-seller'
-  | 'returning-agent'
-  | 'pending-agent'
-  | 'incomplete-profile'
+export type MockBusinessLoginScenario =
+  | 'returning-business-agent'
+  | 'returning-business-dealership'
+  | 'returning-personal-buyer'
+  | 'returning-personal-seller'
+  | 'pending-business'
   | 'unverified-phone'
-  | 'suspended-agent';
+  | 'suspended-business';
 
-export const EXISTING_REGISTERED_EMAILS = new Set<string>([
-  'chanda.mwansa@gmail.com',
+export const EXISTING_BUSINESS_GOOGLE_EMAILS = new Set<string>([
   'mwansa.auto@gmail.com',
-  'mutale.seller@gmail.com',
+  'lusaka.motors@gmail.com',
   'pending.agent@gmail.com',
-  'incomplete.user@gmail.com',
 ]);
 
+export function formatNormalizedZambianPhone(rawInput: string): {
+  e164: string;
+  display: string;
+  localDigits: string;
+} {
+  const localDigits = normalizeZambianMobileDigits(rawInput);
+  const formattedLocal = formatZambianLocalDigits(localDigits);
+  return {
+    e164: localDigits ? `+260${localDigits}` : '',
+    display: localDigits ? `+260 ${formattedLocal}` : '',
+    localDigits,
+  };
+}
+
+export function canPersonalAccountSubmitNew(
+  session: AuthSession | null,
+  participationLedger: PersonalParticipationRecord | null
+): boolean {
+  if (session?.accountType === 'BUSINESS') return true;
+  if (session?.accountType === 'PERSONAL' && session.personalParticipation) {
+    return session.personalParticipation.usedCount < session.personalParticipation.initialAllowance;
+  }
+  if (participationLedger) {
+    return participationLedger.usedCount < participationLedger.initialAllowance;
+  }
+  return true;
+}
+
+export function createPersonalParticipationRecord(params: {
+  submissionId: string;
+  submissionType: PersonalSubmissionType;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+}): PersonalParticipationRecord {
+  const rand = Math.floor(1000 + Math.random() * 8999);
+  const personalRand = Math.floor(10000 + Math.random() * 89999);
+  return {
+    personalAccountId: `per-${Date.now()}`,
+    referenceCode: `PER-${params.city.slice(0, 3).toUpperCase()}-${rand}`,
+    initialAllowance: 1,
+    usedCount: 1,
+    status: 'ACTIVE',
+    associatedSubmissionId: params.submissionId,
+    associatedSubmissionType: params.submissionType,
+    createdAt: 'Just now',
+    deletedOrExpiredCount: 0,
+  };
+}
+
+export function buildPersonalSession(params: {
+  fullName: string;
+  phoneDisplay: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  country?: string;
+  province?: string;
+  preferredContact: 'WhatsApp' | 'Phone call';
+  participation: PersonalParticipationRecord;
+}): AuthSession {
+  const isSell = params.participation.associatedSubmissionType === 'SELL';
+  return {
+    isAuthenticated: true,
+    accountType: 'PERSONAL',
+    role: isSell ? 'seller' : 'buyer',
+    interests: [isSell ? 'seller' : 'buyer'],
+    emailVerified: false,
+    isNewUser: true,
+    fullName: params.fullName.trim() || (isSell ? 'Vehicle Seller' : 'Vehicle Buyer'),
+    phone: params.phoneDisplay,
+    phoneVerificationStatus: 'not_added',
+    phoneUpdatedAt: 'Just now',
+    city: params.city,
+    country: params.country || 'Zambia',
+    province: params.province || 'Lusaka Province',
+    preferredContact: params.preferredContact,
+    agentStatus: 'none',
+    accountStatus: 'active',
+    profileCompleted: true,
+    personalParticipation: params.participation,
+  };
+}
+
+export function buildBusinessSession(params: {
+  fullName: string;
+  email: string;
+  phoneDisplay: string;
+  city: Exclude<ZambianCity, 'All Zambia'>;
+  country: string;
+  province: string;
+  preferredContact?: 'WhatsApp' | 'Phone call';
+  businessName: string;
+  businessProfile: BusinessAccountProfile;
+  agentStatus?: 'approved' | 'pending';
+  upgradeClaimPending?: AuthSession['upgradeClaimPending'];
+}): AuthSession {
+  const prefs = params.businessProfile.activityPreferences;
+  const interests: ('buyer' | 'seller' | 'agent')[] = ['agent'];
+  if (prefs.includes('BUY') || prefs.includes('BOTH')) interests.push('buyer');
+  if (prefs.includes('SELL') || prefs.includes('BOTH')) interests.push('seller');
+
+  return {
+    isAuthenticated: true,
+    accountType: 'BUSINESS',
+    role: 'agent',
+    interests,
+    authProvider: 'google',
+    emailVerified: true,
+    isNewUser: true,
+    fullName: params.fullName.trim(),
+    email: params.email.trim().toLowerCase(),
+    phone: params.phoneDisplay,
+    phoneVerificationStatus: params.phoneDisplay ? 'pending_verification' : 'not_added',
+    phoneUpdatedAt: 'Just now',
+    city: params.city,
+    country: params.country,
+    province: params.province,
+    preferredContact: params.preferredContact || 'WhatsApp',
+    businessName: params.businessName.trim() || params.fullName.trim(),
+    agentStatus: params.agentStatus || 'approved',
+    accountStatus: 'active',
+    profileCompleted: true,
+    businessProfile: params.businessProfile,
+    ...(params.upgradeClaimPending
+      ? { upgradeClaimPending: params.upgradeClaimPending }
+      : {}),
+  };
+}
+
 export function buildMockSession(
-  scenario: MockLoginScenario,
+  scenario: MockBusinessLoginScenario,
   overrides?: Partial<AuthSession>
 ): AuthSession {
   switch (scenario) {
-    case 'returning-buyer':
+    case 'returning-business-agent':
       return {
         isAuthenticated: true,
-        role: 'buyer',
-        interests: ['buyer'],
-        authProvider: 'email',
-        emailVerified: true,
-        isNewUser: false,
-        fullName: 'Chanda Mwansa',
-        email: 'chanda.mwansa@gmail.com',
-        phone: '+260 97 123 4567',
-        phoneVerificationStatus: 'verified',
-        phoneUpdatedAt: 'November 2026',
-        city: 'Lusaka',
-        preferredContact: 'WhatsApp',
-        agentStatus: 'none',
-        accountStatus: 'active',
-        profileCompleted: true,
-        ...overrides,
-      };
-    case 'returning-seller':
-      return {
-        isAuthenticated: true,
-        role: 'seller',
-        interests: ['seller'],
-        authProvider: 'google',
-        emailVerified: true,
-        isNewUser: false,
-        fullName: 'Mutale Banda',
-        email: 'mutale.seller@gmail.com',
-        phone: '+260 96 555 0142',
-        phoneVerificationStatus: 'verified',
-        phoneUpdatedAt: 'November 2026',
-        city: 'Ndola',
-        preferredContact: 'WhatsApp',
-        agentStatus: 'none',
-        accountStatus: 'active',
-        profileCompleted: true,
-        ...overrides,
-      };
-    case 'returning-agent':
-      return {
-        isAuthenticated: true,
+        accountType: 'BUSINESS',
         role: 'agent',
-        interests: ['agent'],
+        interests: ['agent', 'buyer', 'seller'],
         authProvider: 'google',
         emailVerified: true,
         isNewUser: false,
@@ -119,19 +172,151 @@ export function buildMockSession(
         phoneVerificationStatus: 'verified',
         phoneUpdatedAt: 'November 2026',
         city: 'Lusaka',
+        country: 'Zambia',
+        province: 'Lusaka Province',
         preferredContact: 'WhatsApp',
         businessName: 'Mwansa Auto Connect',
         agentStatus: 'approved',
         accountStatus: 'active',
         profileCompleted: true,
+        businessProfile: {
+          clerkUserId: 'clerk_mock_agent_01',
+          classification: 'INDEPENDENT_AGENT',
+          activityPreferences: ['BOTH'],
+          country: 'Zambia',
+          province: 'Lusaka Province',
+          city: 'Lusaka',
+          independentAgentDetails: {
+            operatingMode: 'independent',
+            tradingName: 'Mwansa Auto Connect',
+            experienceDuration: '3–5 years',
+            locationsServed: ['Lusaka', 'Kitwe', 'Ndola'],
+          },
+          availability: {
+            daysAvailable: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+            generalAvailability: 'Extended hours (07:00–20:00)',
+            responseAreas: ['Lusaka', 'Kitwe', 'Ndola'],
+          },
+          discoverySource: { source: 'Another agent', otherDetail: 'Lusaka dealer network' },
+        },
         ...overrides,
       };
-    case 'pending-agent':
+    case 'returning-business-dealership':
       return {
         isAuthenticated: true,
+        accountType: 'BUSINESS',
+        role: 'agent',
+        interests: ['agent', 'seller'],
+        authProvider: 'google',
+        emailVerified: true,
+        isNewUser: false,
+        fullName: 'Bwalya Katongo',
+        email: 'lusaka.motors@gmail.com',
+        phone: '+260 96 555 0133',
+        phoneVerificationStatus: 'verified',
+        phoneUpdatedAt: 'November 2026',
+        city: 'Lusaka',
+        country: 'Zambia',
+        province: 'Lusaka Province',
+        preferredContact: 'WhatsApp',
+        businessName: 'Katongo Executive Motors',
+        agentStatus: 'approved',
+        accountStatus: 'active',
+        profileCompleted: true,
+        businessProfile: {
+          clerkUserId: 'clerk_mock_dealer_02',
+          classification: 'DEALERSHIP',
+          activityPreferences: ['SELL', 'BUY'],
+          country: 'Zambia',
+          province: 'Lusaka Province',
+          city: 'Lusaka',
+          dealershipDetails: {
+            dealershipName: 'Katongo Executive Motors',
+            dealershipLocation: 'Great East Road, Lusaka',
+            dealershipKind: 'independent',
+            vehicleTypes: ['SUVs', 'Saloons', 'Pickup Trucks'],
+            locationsServed: ['Lusaka', 'Kabwe'],
+          },
+          availability: {
+            daysAvailable: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+            generalAvailability: 'Business hours (08:00–17:00)',
+            responseAreas: ['Lusaka', 'Kabwe'],
+          },
+          discoverySource: { source: 'Google Search' },
+        },
+        ...overrides,
+      };
+    case 'returning-personal-buyer':
+      return {
+        isAuthenticated: true,
+        accountType: 'PERSONAL',
+        role: 'buyer',
+        interests: ['buyer'],
+        emailVerified: false,
+        isNewUser: false,
+        fullName: 'Chanda Mwansa',
+        phone: '+260 97 123 4567',
+        phoneVerificationStatus: 'not_added',
+        phoneUpdatedAt: 'November 2026',
+        city: 'Lusaka',
+        country: 'Zambia',
+        province: 'Lusaka Province',
+        preferredContact: 'WhatsApp',
+        agentStatus: 'none',
+        accountStatus: 'active',
+        profileCompleted: true,
+        personalParticipation: {
+          personalAccountId: 'per-demo-buyer-01',
+          referenceCode: 'PER-LSK-4120',
+          initialAllowance: 1,
+          usedCount: 1,
+          status: 'ACTIVE',
+          associatedSubmissionId: 'creq-1',
+          associatedSubmissionType: 'BUY',
+          createdAt: '2 days ago',
+          deletedOrExpiredCount: 0,
+        },
+        ...overrides,
+      };
+    case 'returning-personal-seller':
+      return {
+        isAuthenticated: true,
+        accountType: 'PERSONAL',
+        role: 'seller',
+        interests: ['seller'],
+        emailVerified: false,
+        isNewUser: false,
+        fullName: 'Mutale Banda',
+        phone: '+260 96 555 0142',
+        phoneVerificationStatus: 'not_added',
+        phoneUpdatedAt: 'November 2026',
+        city: 'Ndola',
+        country: 'Zambia',
+        province: 'Copperbelt Province',
+        preferredContact: 'WhatsApp',
+        agentStatus: 'none',
+        accountStatus: 'active',
+        profileCompleted: true,
+        personalParticipation: {
+          personalAccountId: 'per-demo-seller-02',
+          referenceCode: 'PER-NDL-7842',
+          initialAllowance: 1,
+          usedCount: 1,
+          status: 'ACTIVE',
+          associatedSubmissionId: 'creq-2',
+          associatedSubmissionType: 'SELL',
+          createdAt: '3 days ago',
+          deletedOrExpiredCount: 0,
+        },
+        ...overrides,
+      };
+    case 'pending-business':
+      return {
+        isAuthenticated: true,
+        accountType: 'BUSINESS',
         role: 'agent',
         interests: ['agent'],
-        authProvider: 'email',
+        authProvider: 'google',
         emailVerified: true,
         isNewUser: false,
         fullName: 'Lombe Phiri',
@@ -140,6 +325,8 @@ export function buildMockSession(
         phoneVerificationStatus: 'pending_verification',
         phoneUpdatedAt: 'Today',
         city: 'Kitwe',
+        country: 'Zambia',
+        province: 'Copperbelt Province',
         preferredContact: 'WhatsApp',
         businessName: 'Copperbelt Direct Motors',
         agentStatus: 'pending',
@@ -147,47 +334,31 @@ export function buildMockSession(
         profileCompleted: true,
         ...overrides,
       };
-    case 'incomplete-profile':
-      return {
-        isAuthenticated: true,
-        role: 'buyer',
-        interests: ['buyer'],
-        authProvider: 'email',
-        emailVerified: true,
-        isNewUser: false,
-        fullName: 'Kabwe Mulenga',
-        email: 'incomplete.user@gmail.com',
-        phone: '',
-        phoneVerificationStatus: 'not_added',
-        city: 'Lusaka',
-        preferredContact: 'WhatsApp',
-        agentStatus: 'none',
-        accountStatus: 'active',
-        profileCompleted: false,
-        ...overrides,
-      };
     case 'unverified-phone':
       return {
         isAuthenticated: true,
-        role: 'buyer',
-        interests: ['buyer'],
+        accountType: 'BUSINESS',
+        role: 'agent',
+        interests: ['agent'],
         authProvider: 'google',
         emailVerified: true,
         isNewUser: false,
         fullName: 'Chanda Mwansa',
-        email: 'chanda.mwansa@gmail.com',
+        email: 'mwansa.auto@gmail.com',
         phone: '+260 97 123 4567',
         phoneVerificationStatus: 'pending_verification',
         city: 'Lusaka',
         preferredContact: 'WhatsApp',
-        agentStatus: 'none',
+        businessName: 'Mwansa Auto Connect',
+        agentStatus: 'approved',
         accountStatus: 'unverified',
         profileCompleted: false,
         ...overrides,
       };
-    case 'suspended-agent':
+    case 'suspended-business':
       return {
         isAuthenticated: true,
+        accountType: 'BUSINESS',
         role: 'agent',
         interests: ['agent'],
         authProvider: 'google',
@@ -202,59 +373,47 @@ export function buildMockSession(
         businessName: 'Mwansa Auto Connect',
         agentStatus: 'approved',
         accountStatus: 'suspended',
-        restrictionReason: 'Temporary account verification check required.',
+        restrictionReason: 'Temporary business account verification check required.',
         profileCompleted: true,
         ...overrides,
       };
   }
 }
 
-export function lookupMockScenarioByEmail(
-  rawEmail: string
-): MockLoginScenario | null {
-  const email = rawEmail.trim().toLowerCase();
-  if (email === 'mwansa.auto@gmail.com' || email.includes('agent')) {
-    if (email.includes('pending')) return 'pending-agent';
-    return 'returning-agent';
+export function classificationDisplayLabel(
+  classification?: BusinessClassification
+): string {
+  switch (classification) {
+    case 'INDEPENDENT_AGENT':
+      return 'Independent Agent';
+    case 'DEALERSHIP':
+      return 'Dealership';
+    case 'OTHER':
+      return 'Other vehicle business';
+    default:
+      return 'Business Account';
   }
-  if (email === 'mutale.seller@gmail.com' || email.includes('seller')) {
-    return 'returning-seller';
-  }
-  if (email === 'incomplete.user@gmail.com' || email.includes('incomplete')) {
-    return 'incomplete-profile';
-  }
-  if (email === 'chanda.mwansa@gmail.com') {
-    return 'returning-buyer';
-  }
-  return null;
 }
 
-export function buildNewUserSession(params: {
-  email: string;
-  authProvider: 'email' | 'google';
-  interests: UserInterest[];
-  fullName?: string;
-}): AuthSession {
-  const cleanEmail = params.email.trim().toLowerCase();
-  const interests: UserInterest[] =
-    params.interests.length > 0 ? params.interests : ['buyer'];
-  const role = resolvePrimaryRoleFromInterests(interests);
-
+/**
+ * PHASE 1 SIMULATION ONLY: Client-side tracker of phone numbers used for Personal submissions
+ * so we can preview rate-limit / CAPTCHA triggers when a repeated submission attempt is simulated.
+ * Phase 2 (Zo) enforces server-side IP + device + phone rate limiting and Turnstile verification.
+ */
+export function checkMockPersonalSubmissionAbuse(
+  normalizedLocalDigits: string,
+  submittedPhonesHistory: string[]
+): {
+  requiresCaptcha: boolean;
+  rateLimited: boolean;
+  repeatCount: number;
+} {
+  const repeatCount = submittedPhonesHistory.filter(
+    (d) => d === normalizedLocalDigits
+  ).length;
   return {
-    isAuthenticated: true,
-    role,
-    interests,
-    authProvider: params.authProvider,
-    emailVerified: true,
-    isNewUser: true,
-    fullName: params.fullName?.trim() || deriveDisplayNameFromEmail(cleanEmail),
-    email: cleanEmail,
-    phone: '',
-    phoneVerificationStatus: 'not_added',
-    city: 'Lusaka',
-    preferredContact: 'WhatsApp',
-    agentStatus: 'none',
-    accountStatus: 'active',
-    profileCompleted: false,
+    requiresCaptcha: repeatCount >= 1,
+    rateLimited: repeatCount >= 3,
+    repeatCount,
   };
 }

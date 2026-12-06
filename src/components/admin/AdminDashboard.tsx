@@ -91,6 +91,7 @@ interface AdminDashboardProps {
   onPreviewLanding: () => void;
   onExitAdmin: () => void;
   onOpenHelp?: () => void;
+  externalReports?: AdminModerationReport[];
 }
 
 interface NavGroup {
@@ -126,6 +127,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onPreviewLanding,
   onExitAdmin,
   onOpenHelp,
+  externalReports = [],
 }) => {
   const { hasUnpublishedChanges, syncPublishedAnnouncement } = usePublicContent();
   const [section, setSection] = useState<AdminSectionId>(initialSection);
@@ -154,9 +156,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [commissionCases, setCommissionCases] = useState<AdminCommissionCase[]>(
     INITIAL_COMMISSION_CASES
   );
-  const [reports, setReports] = useState<AdminModerationReport[]>(
-    INITIAL_MODERATION_REPORTS
-  );
+  const [reports, setReports] = useState<AdminModerationReport[]>(() => [
+    ...externalReports,
+    ...INITIAL_MODERATION_REPORTS,
+  ]);
+
+  useEffect(() => {
+    if (externalReports.length === 0) return;
+    setReports((prev) => {
+      const existingIds = new Set(prev.map((r) => r.id));
+      const additions = externalReports.filter((r) => !existingIds.has(r.id));
+      return additions.length > 0 ? [...additions, ...prev] : prev;
+    });
+  }, [externalReports]);
   const [settings, setSettings] = useState<AdminPlatformSettings>(
     INITIAL_PLATFORM_SETTINGS
   );

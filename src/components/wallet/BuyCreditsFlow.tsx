@@ -153,7 +153,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
                 Buy Connection Credits
               </h1>
               <p className="text-[13px] text-[#6E758A] mt-1 leading-relaxed">
-                Credits unlock direct contact details when your offer is accepted. Browsing requests and sending offers are free.
+                Credits unlock direct contact when your offer is accepted. Sending offers is free.
               </p>
             </div>
             <div className="px-3.5 py-2 rounded-2xl bg-[#121933] text-white text-right shrink-0">
@@ -205,7 +205,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
           </div>
 
           <p className="text-[11.5px] text-[#6E758A]">
-            K5 per credit is provisional demonstration pricing until final rates are confirmed. Simulated Mobile Money only — real payment processing will be introduced later.
+            Provisional demo pricing (K5/credit). Simulated Mobile Money — live payments launch later.
           </p>
 
           <div className="flex justify-end">
@@ -235,7 +235,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
             </div>
             <h2 className="text-[20px] font-semibold text-[#0F1633]">Purchase Summary</h2>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Review your preview credit order. No real payment is initiated in this prototype.
+              Review your demo order. No real payment is made.
             </p>
           </div>
 
@@ -302,7 +302,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
             </div>
             <h2 className="text-[20px] font-semibold text-[#0F1633]">Payment Method</h2>
             <p className="text-[12.5px] text-[#6E758A] mt-0.5">
-              Preview K{selectedPkg.priceZmw} (provisional) via Zambian Mobile Money. Payments are simulated and do not initiate real transactions.
+              Demo checkout for K{selectedPkg.priceZmw} via simulated Mobile Money.
             </p>
           </div>
 
@@ -356,14 +356,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               className="w-full h-11 px-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
             />
             <p className="text-[11px] text-[#6E758A] mt-1.5">
-              For preview testing only — no real USSD prompt or charge will be sent to this number.
-            </p>
-          </div>
-
-          <div className="rounded-[14px] bg-[#F8F9FC] border border-[#E7EAF2] p-3.5 text-[12px] text-[#6E758A] space-y-1">
-            <div className="font-semibold text-[#0F1633]">Simulated payment preview</div>
-            <p>
-              Tapping Confirm and Pay lets you test confirmed, pending, and failed outcomes for {phone || 'your demo number'}. Real Mobile Money processing will be introduced later.
+              Demo input only — no real USSD prompt or charge. Live payments launch later.
             </p>
           </div>
 
@@ -400,7 +393,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               Simulated payment confirmation.
             </h2>
             <p className="text-[13px] text-[#6E758A] mt-1 max-w-md mx-auto">
-              Previewing {provider} confirmation for {phone}. Choose a test outcome below — no real money is charged, and live processing will be added later.
+              Demo {provider} prompt for {phone}. Pick a test outcome below (no charge).
             </p>
             {activeTx && (
               <div className="text-[11.5px] font-medium text-[#6E758A] mt-2 tabular-nums">
@@ -444,7 +437,7 @@ export const BuyCreditsFlow: React.FC<BuyCreditsFlowProps> = ({
               kind: 'purchase-credits',
               title: 'Simulated payment complete!',
               heroValue: `K${selectedPkg.priceZmw}`,
-              subtitle: `+${selectedPkg.credits + selectedPkg.promoCredits} preview credits added to your ZAVII Wallet (provisional pricing).`,
+              subtitle: `+${selectedPkg.credits + selectedPkg.promoCredits} preview credits added (provisional demo pricing).`,
               summaryLabel: 'Preview credit order',
               summaryTitle: 'ZAVII Platform Credits',
               summarySubtitle: `${activeTx?.refNumber || 'Preview'} · ${provider} (simulated)`,

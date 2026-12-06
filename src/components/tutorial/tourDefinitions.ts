@@ -17,7 +17,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'requests',
         title: 'Post a car request',
         description:
-          'Tell dealers and agents the car you want, your city, and your budget. Verified agents send offers straight to you.',
+          'Share the car you want, your city, and budget to receive verified offers.',
       },
       {
         id: 'buyer-requests',
@@ -25,7 +25,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'requests',
         title: 'Track your requests',
         description:
-          'View open requests, update your details, pause replies, or renew a request if you need more time.',
+          'Edit open requests, pause replies, or renew anytime.',
       },
       {
         id: 'buyer-offers',
@@ -33,7 +33,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'offers',
         title: 'Compare offers',
         description:
-          'Review cars put forward for you, compare prices side by side, or suggest new terms before accepting.',
+          'Compare prices side by side or suggest new terms before accepting.',
       },
       {
         id: 'buyer-connections',
@@ -41,7 +41,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'connections',
         title: 'Meet & inspect safely',
         description:
-          'Once you accept an offer, phone and WhatsApp details unlock here so you can arrange a viewing.',
+          'Phone and WhatsApp unlock here once you accept an offer.',
       },
       {
         id: 'buyer-profile',
@@ -49,7 +49,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'profile',
         title: 'Your profile & help',
         description:
-          'Update your preferences, verify your account, or replay this guide anytime under Help & Support.',
+          'Manage preferences, verification, or replay this guide in Help & Support.',
       },
     ],
   },
@@ -65,7 +65,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'requests',
         title: 'List a car to sell',
         description:
-          'Share your car details, asking price, and city so verified dealers and agents can bring ready buyers.',
+          'Share your car specs, asking price, and city to match ready buyers.',
       },
       {
         id: 'seller-requests',
@@ -73,7 +73,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'requests',
         title: 'Manage your listings',
         description:
-          'Edit your car details, pause enquiries when you are busy, or close a listing once your car is sold.',
+          'Edit details, pause enquiries, or close a listing once sold.',
       },
       {
         id: 'seller-offers',
@@ -81,7 +81,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'offers',
         title: 'Review buyer offers',
         description:
-          'Check offers sent by dealers and agents, review the fee terms, or suggest a different price.',
+          'Compare agent offers, review fees, or propose new terms.',
       },
       {
         id: 'seller-connections',
@@ -89,7 +89,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'connections',
         title: 'Unlock buyer contacts',
         description:
-          'Accept an offer to reveal phone and WhatsApp details and track viewing to handover in one place.',
+          'Accept an offer to unlock phone details and track handover.',
       },
       {
         id: 'seller-profile',
@@ -97,7 +97,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'profile',
         title: 'Seller profile & help',
         description:
-          'Keep your seller location and contact info current, or replay this walkthrough under Help & Support.',
+          'Update your location and contact info, or replay this guide anytime.',
       },
     ],
   },
@@ -113,7 +113,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'opportunities',
         title: 'Browse live car requests',
         description:
-          'See verified buyers looking for cars and owners ready to sell. Filter by city, car type, or budget.',
+          'Filter live buyer requests and seller listings by city, style, or budget.',
       },
       {
         id: 'agent-offers-tab',
@@ -121,7 +121,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'my-offers',
         title: 'Send & follow up on offers',
         description:
-          'Put forward a car or buyer for free, agree on your fee, and respond quickly if terms change.',
+          'Send offers for free, agree on your fee, and reply fast to counteroffers.',
       },
       {
         id: 'agent-connections-tab',
@@ -129,7 +129,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'connections',
         title: 'Close deals together',
         description:
-          'When an offer is accepted, contact details unlock here so you can coordinate viewings and handover.',
+          'Accepted offers unlock contact details here so you can arrange viewings.',
       },
       {
         id: 'agent-wallet-tab',
@@ -137,7 +137,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'wallet',
         title: 'Credits & plan',
         description:
-          'Sending offers is always free. Keep credits and an active plan ready to unlock contacts on accepted deals.',
+          'Sending offers is free. Credits only apply when an offer is accepted.',
       },
       {
         id: 'agent-profile-tab',
@@ -145,7 +145,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         requiredTab: 'profile',
         title: 'Verification & help',
         description:
-          'Manage your NRC verification, service cities, and replay this tour anytime in Help & Support.',
+          'Update your NRC check, service areas, or replay this guide anytime.',
       },
     ],
   },
@@ -159,7 +159,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="req-detail-controls"]',
         title: 'Update, pause, or close',
         description:
-          'Edit your details anytime, pause new offers temporarily, renew an expired request, or close it when done.',
+          'Edit details, pause new offers, renew, or close anytime.',
       },
     ],
   },
@@ -174,7 +174,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
           '[data-tour="offer-detail-actions"], [data-tour="consumer-offers-list"], [data-tour="agent-offers-list"]',
         title: 'Accept, decline, or suggest terms',
         description:
-          'Open any offer to see the price, fee, and timeline. You can accept to unlock contacts or suggest new terms first.',
+          'Open any offer to review price and fee, accept, or suggest new terms.',
       },
     ],
   },
@@ -188,7 +188,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="conn-progress-tracker"], [data-tour="connections-list"]',
         title: 'Track from viewing to handover',
         description:
-          'Call or WhatsApp your match directly, update milestones as you go, and mark the deal complete when finished.',
+          'Call or WhatsApp your match, update milestones, and mark the deal complete.',
       },
     ],
   },
@@ -202,14 +202,14 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="wallet-balance-card"]',
         title: 'Check credits & daily allowance',
         description:
-          'See how many credits you have left and how many contacts your plan lets you unlock each day.',
+          'See remaining credits and your daily connection limit.',
       },
       {
         id: 'wallet-actions',
         targetSelector: '[data-tour="wallet-quick-actions"]',
         title: 'Top up or change plans',
         description:
-          'Buy credits with Mobile Money, switch your membership plan, or review past payments anytime.',
+          'Buy demo credits, switch plans, or view past receipts anytime.',
       },
     ],
   },
@@ -223,7 +223,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="profile-nav-list"]',
         title: 'Keep details & ID up to date',
         description:
-          'Update your phone, notification settings, verification status, or replay your full dashboard tour here.',
+          'Update your phone, notifications, ID check, or replay your guide.',
       },
     ],
   },
@@ -237,7 +237,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="notif-filter-tabs"]',
         title: 'Jump straight to updates',
         description:
-          'Filter by Unread or tap any alert to open that exact request, offer, or connection right away.',
+          'Filter Unread or tap any alert to jump straight to that item.',
       },
     ],
   },
@@ -251,7 +251,7 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="opp-submit-offer-btn"]',
         title: 'Put forward a car or buyer',
         description:
-          'Check the budget and city first, then tap here to send your price and fee. Sending offers is free.',
+          'Check budget and city, then send your price and fee for free.',
       },
     ],
   },
@@ -265,14 +265,14 @@ export const TOUR_DEFINITIONS: Record<TourId, TourDefinition> = {
         targetSelector: '[data-tour="public-browse-filters"]',
         title: 'Filter by city & car type',
         description:
-          'Narrow down live requests by Lusaka, Copperbelt, or car style, and bookmark ones you want to follow.',
+          'Filter live requests by city or car style, and save favourites.',
       },
       {
         id: 'public-cards',
         targetSelector: '[data-tour="public-browse-feed"]',
         title: 'Open any request card',
         description:
-          'Tap View details to inspect the car specs and suggested fee. Sign in as an approved agent when ready to send an offer.',
+          'Tap View details to check specs and fee. Sign in as a Business Account to offer.',
       },
     ],
   },
@@ -285,22 +285,22 @@ export const CONTEXTUAL_HELP_TOPICS: Record<
   'find-car': {
     id: 'find-car',
     title: 'Posting a car request',
-    subtitle: 'Here is how finding a car on Zavii works:',
+    subtitle: 'How finding a car on Zavii works:',
     points: [
       {
         heading: '1. Share what you need',
         detail:
-          'Add the make, model, preferred years, city, and budget so agents only send relevant options.',
+          'Add make, model, years, city, and budget for relevant matches.',
       },
       {
-        heading: '2. Confirm your phone',
+        heading: '2. Add your contact details',
         detail:
-          'Verify your Zambian mobile number so you get alerts when verified dealers put cars forward.',
+          'Add your Zambian number so you get notified when offers arrive.',
       },
       {
         heading: '3. Compare before connecting',
         detail:
-          'Your number stays private until you choose an offer and agree on the terms.',
+          'Your number stays hidden until you accept an offer.',
       },
     ],
   },
@@ -308,45 +308,45 @@ export const CONTEXTUAL_HELP_TOPICS: Record<
   'sell-car': {
     id: 'sell-car',
     title: 'Listing a car for sale',
-    subtitle: 'Reach ready buyers through verified agents and dealers:',
+    subtitle: 'Reach ready buyers through verified agents:',
     points: [
       {
         heading: '1. Add honest car details',
         detail:
-          'Include your asking price, condition, and city so serious buyers can be matched quickly.',
+          'Share asking price, condition, and city to match serious buyers.',
       },
       {
         heading: '2. Stay private upfront',
         detail:
-          'Only your car specs and city are shown—your phone number unlocks only after you accept an offer.',
+          'Only specs and city show — your phone unlocks only when you accept.',
       },
       {
         heading: '3. Manage anytime',
         detail:
-          'You can edit your price, pause replies, or close your listing whenever you want.',
+          'Edit price, pause replies, or close your listing anytime.',
       },
     ],
   },
 
   'agent-apply': {
     id: 'agent-apply',
-    title: 'Becoming a verified agent',
-    subtitle: 'What happens during your agent application:',
+    title: 'Creating a Business Account',
+    subtitle: 'How Business setup works:',
     points: [
       {
-        heading: '1. Verify identity & location',
+        heading: '1. Sign in with Google',
         detail:
-          'Share your phone, NRC or business details, and the Zambian cities you cover.',
+          'Connect Google and add your business phone, city, and trading role.',
       },
       {
-        heading: '2. Quick approval check',
+        heading: '2. Quick profile setup',
         detail:
-          'Our team reviews applications so buyers and sellers know every agent is genuine.',
+          'Pick your service areas and hours so buyers and sellers trust your profile.',
       },
       {
         heading: '3. Send free offers',
         detail:
-          'Once approved, browsing requests and sending offers are free—credits only apply when an offer is accepted.',
+          'Browsing and sending offers are free — credits only apply on accepted deals.',
       },
     ],
   },
@@ -359,17 +359,17 @@ export const CONTEXTUAL_HELP_TOPICS: Record<
       {
         heading: 'Users & verification',
         detail:
-          'Approve pending agents, check NRC records, or suspend flagged accounts.',
+          'Approve pending agents, check NRC records, or suspend accounts.',
       },
       {
         heading: 'Requests, offers & deals',
         detail:
-          'Feature or flag car requests and check reported issues across active connections.',
+          'Feature or flag requests and review reported connection issues.',
       },
       {
         heading: 'Payments & settings',
         detail:
-          'Monitor Mobile Money payments, plan pricing, and fee guidelines.',
+          'Review demo payments, plan pricing, and fee guidelines.',
       },
     ],
   },
@@ -377,22 +377,22 @@ export const CONTEXTUAL_HELP_TOPICS: Record<
   general: {
     id: 'general',
     title: 'How Zavii works',
-    subtitle: 'A simple, safe way to buy or sell cars in Zambia:',
+    subtitle: 'A clear way to buy or sell cars in Zambia:',
     points: [
       {
-        heading: '1. Buyers & sellers post what they need',
+        heading: '1. Post what you need',
         detail:
-          'Share the car you want to buy or the car you are selling in under two minutes.',
+          'Share the car you want or are selling in under two minutes.',
       },
       {
-        heading: '2. Verified dealers & agents send offers',
+        heading: '2. Compare verified offers',
         detail:
-          'Compare real offers and agree on the fee clearly before sharing phone numbers.',
+          'Review prices and fees clearly before sharing phone numbers.',
       },
       {
-        heading: '3. Unlock contacts & meet safely',
+        heading: '3. Connect & meet safely',
         detail:
-          'Once accepted, phone and WhatsApp details unlock so you can inspect the car and complete the deal directly.',
+          'Accepted offers unlock phone numbers so you can inspect and deal directly.',
       },
     ],
   },

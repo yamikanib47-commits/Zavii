@@ -398,37 +398,37 @@ const DEFAULT_RESTRICTION_COPY: Record<
   unverified: {
     title: 'Verification required',
     description:
-      'Complete phone or identity verification before connecting or submitting restricted actions.',
+      'Verify your phone or ID to connect or submit requests.',
     tone: 'amber',
   },
   restricted: {
     title: 'Account partially restricted',
     description:
-      'New requests or offers are temporarily limited while we review your account.',
+      'New requests and offers are paused during account review.',
     tone: 'amber',
   },
   suspended: {
     title: 'Account suspended',
     description:
-      'Marketplace actions are paused on this account. Existing connections remain viewable.',
+      'New actions are paused. Existing connections remain viewable.',
     tone: 'red',
   },
   'pending-agent': {
     title: 'Agent approval pending',
     description:
-      'Your application is under review. Viewing open requests and sending offers unlock once approved.',
+      'Under review — full browsing and offers unlock once approved.',
     tone: 'amber',
   },
   'zero-credits': {
     title: 'No connection credits left',
     description:
-      'You can still browse and send offers, but unlocking a new buyer or seller contact takes 1 credit.',
+      'Sending offers is free; unlocking an accepted contact takes 1 credit.',
     tone: 'amber',
   },
   'inactive-membership': {
     title: 'Your plan has expired',
     description:
-      'Renew or pick a ZAVII plan to restore your daily connection allowance.',
+      'Renew your ZAVII plan to restore daily connections.',
     tone: 'amber',
   },
 };

@@ -6,7 +6,7 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
     titleVerb: 'Connects',
     titleLine2: 'Buyers, Sellers & Agents',
     subtitle:
-      'Post the car you are looking for, put forward vehicles for sale, and connect with trusted car dealers and independent agents across Zambia.',
+      'Find a car, sell yours, or connect with trusted dealers and agents across Zambia.',
     waitlistPlaceholder: 'Enter your phone or email',
     livePlaceholder: 'Search Toyota Harrier, Mark X, Hilux...',
     waitlistCta: 'Join Waitlist',
@@ -17,22 +17,22 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
     ctaWaitlist: 'Join Waitlist',
     ctaLive: 'Get Started',
     intro:
-      'Buyers state what they want, sellers put forward clean stock, and dealers or agents respond directly with clear commission upfront.',
+      'Buyers post budgets, sellers list cars, and agents respond with clear fees upfront.',
   },
   features: {
     heading: 'Manage requests, offers & deals in one place',
     ctaWaitlist: 'Join Waitlist',
     ctaLive: 'Explore App',
     intro:
-      "Built for Zambia's car market—track every car wanted, compare matching offers, and confirm commissions before sharing contact details.",
+      'Track requests, compare offers, and confirm fees before sharing contact details.',
     spotlightEyebrow: 'Built for Mobile & Desktop',
     spotlightHeading:
-      'Find buyers and source vehicles from anywhere in Zambia.',
+      'Find buyers and source vehicles anywhere in Zambia.',
     spotlightBody:
-      "Whether you're a buyer searching for a clean SUV, a seller putting forward your car, or an independent agent sourcing on commission, Zavii works smoothly on any screen.",
+      'Built for car buyers, private sellers, dealers, and agents on phone or desktop.',
   },
   featured: {
-    waitlistEyebrow: 'Illustrative previews · Example vehicle requests',
+    waitlistEyebrow: 'Sample previews · Example vehicle requests',
     liveEyebrow: 'Active vehicle requests · Zambia',
     heading: 'Someone is already looking for the car you can find.',
     ctaLabel: 'Explore Requests',
@@ -88,38 +88,38 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
   liveCta: {
     eyebrow: 'FIND CARS. FIND BUYERS. MAKE DEALS.',
     heading: 'Ready to find your next buyer or vehicle?',
-    body: "Browse active vehicle requests without signing up, post the car you're looking for, or put a vehicle forward for sale.",
+    body: 'Browse open requests free, post what you need, or list your car for sale.',
     primaryLabel: 'Browse Requests',
     secondaryLabel: 'Put Forward a Vehicle',
-    tertiaryLabel: 'Agent Sign Up',
+    tertiaryLabel: 'Create Business Account',
   },
   faqs: {
     heading: 'Frequently asked questions',
     subtitle:
-      'Clear answers on how vehicle requests, agent offers, commissions, and connections work on Zavii.',
+      'Quick answers on requests, offers, commissions, and connections.',
     items: [
       {
         id: 'faq-1',
         q: 'What is Zavii and is it a car dealership?',
-        a: 'Zavii is not a dealership or classifieds board. It is a vehicle connection platform in Zambia where buyers post cars wanted, sellers put vehicles forward for sale, and dealers or independent agents match them and earn an agreed commission.',
+        a: 'No. Zavii connects car buyers, sellers, and agents in Zambia so deals close with an agreed commission.',
         visible: true,
       },
       {
         id: 'faq-2',
         q: 'How do dealers and independent agents earn commission?',
-        a: 'Every buyer or seller request displays an indicative commission. When you put forward a matching vehicle or buyer, both sides review and agree on the commission before connecting and completing the sale.',
+        a: 'Each request shows a target fee. Both sides agree on the commission before exchanging contact details.',
         visible: true,
       },
       {
         id: 'faq-3',
         q: 'Can I browse active vehicle requests before creating an account?',
-        a: 'Yes. In live mode, anyone can explore active cars wanted and vehicles for sale across Lusaka, Kitwe, Ndola, and other Zambian cities. You only sign in when you are ready to post a request or submit an offer.',
+        a: 'Yes. Browse open requests free across Zambia, or post one buy/sell submission without signing up.',
         visible: true,
       },
       {
         id: 'faq-4',
         q: 'How are buyers, sellers, and agents connected?',
-        a: 'Once an offer is accepted, Zavii shares contact details between the two parties so you can inspect the vehicle, verify documents, and complete payment directly.',
+        a: 'Once an offer is accepted, Zavii shares direct contact details so you can inspect and settle payment directly.',
         visible: true,
       },
     ],
@@ -127,7 +127,7 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
   contact: {
     heading: 'Contact Zavii',
     intro:
-      'Questions about buyer requests, selling mandates, or agent onboarding in Zambia? Reach our coordination desk directly.',
+      'Questions about requests, selling, or Business Accounts? Reach our team directly.',
     email: 'hello@zavii.zm',
     phone: '+260 97 555 0100',
     region: 'Lusaka, Copperbelt & Southern Province, Zambia',
@@ -139,19 +139,19 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
       slug: 'about',
       title: 'About Zavii',
       summary:
-        'How Zavii connects verified vehicle buyers, private sellers, and dealers across Zambia.',
+        'Connecting verified car buyers, sellers, and dealers across Zambia.',
       footerColumn: 'platform',
       published: true,
       sections: [
         {
           id: 'about-1',
-          heading: 'Built for structured car deals',
-          body: 'Instead of scrolling endless unverified listings, Zavii starts with clear demand: buyers share what vehicle they want and their budget, while sellers share cars ready for sale.',
+          heading: 'Built for clear car deals',
+          body: 'Buyers post the car and budget they want; sellers share cars ready for sale.',
         },
         {
           id: 'about-2',
           heading: 'Direct handovers & clear fees',
-          body: 'Dealers and independent agents respond with matching options and transparent commission terms before contact details are exchanged.',
+          body: 'Dealers and agents send matching offers with upfront fees before numbers are shared.',
         },
       ],
     },
@@ -160,19 +160,19 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
       slug: 'verification-safety',
       title: 'Safety & Verification',
       summary:
-        'Identity checks, contact privacy, and inspection guidelines for Zambian vehicle transactions.',
+        'Identity checks, phone privacy, and inspection safety on Zavii.',
       footerColumn: 'support',
       published: true,
       sections: [
         {
           id: 'verify-1',
           heading: 'Private contact protection',
-          body: 'Phone numbers stay hidden on open requests and are shared only after both sides accept an offer.',
+          body: 'Phone numbers stay hidden on open requests until both sides accept an offer.',
         },
         {
           id: 'verify-2',
           heading: 'Vetted dealers & agents',
-          body: 'Agents submit national ID and business details for operational review before sending offers on marketplace requests.',
+          body: 'Business Accounts submit ID and business details before sending offers.',
         },
       ],
     },
@@ -181,17 +181,17 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
     enabled: true,
     title: 'Copperbelt & Lusaka Expansion',
     message:
-      'Priority onboarding is open for verified Kitwe and Ndola vehicle dealers.',
+      'Priority onboarding open for Kitwe and Ndola vehicle dealers.',
     audience: 'Dealers & Agents',
     showPublicBanner: false,
   },
   footer: {
     description:
-      'Connecting car buyers, sellers, dealers, and independent vehicle agents across Zambia.',
+      'Connecting car buyers, sellers, dealers, and agents across Zambia.',
     tagline: 'FIND CARS. FIND BUYERS. MAKE DEALS.',
     copyrightPrefix: 'Zavii · Zambia · ZMW',
     legalNote:
-      'Draft legal documents provided for qualified Zambian legal review',
+      'Draft legal documents for qualified Zambian legal review',
     showContactLink: true,
     platformLinks: [
       {
@@ -223,10 +223,10 @@ export const INITIAL_PUBLIC_CONTENT: PublicContentData = {
   seo: {
     metaTitle: 'Zavii | Connect Car Buyers, Sellers & Agents in Zambia',
     metaDescription:
-      'Post the car you are looking for, put forward vehicles for sale, and connect with trusted car dealers and independent agents across Zambia.',
+      'Find a car, sell yours, or connect with trusted dealers and agents across Zambia.',
     ogTitle: 'Zavii | Connect Car Buyers, Sellers & Agents in Zambia',
     ogDescription:
-      'Post the car you are looking for, put forward vehicles for sale, and connect with trusted car dealers and independent agents across Zambia.',
+      'Find a car, sell yours, or connect with trusted dealers and agents across Zambia.',
     indexingAllowed: true,
   },
 };

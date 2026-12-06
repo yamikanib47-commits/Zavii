@@ -39,6 +39,7 @@ import {
   InlineErrorAlert,
   UnavailableContentCard,
 } from '../feedback/StatePrimitives';
+import { resolvePublicBusinessProfileByName } from '../../data/businessProfiles';
 
 const OFFER_STATUS_FILTERS: ('All' | OfferStatus)[] = [
   'All',
@@ -111,6 +112,7 @@ interface MyOffersWorkspaceProps {
   onCounterOffer: (offerId: string, payload: CounterofferPayload) => void;
   onOpenConnectionDetails: (connection: AgentConnection) => void;
   onBackToOpportunities: () => void;
+  onInspectBusinessProfile?: (businessName: string) => void;
 }
 
 export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
@@ -128,6 +130,7 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   onCounterOffer,
   onOpenConnectionDetails,
   onBackToOpportunities,
+  onInspectBusinessProfile,
 }) => {
   const [filter, setFilter] = useState<'All' | OfferStatus>('All');
   const [uncontrolledOfferId, setUncontrolledOfferId] = useState<string | null>(
@@ -247,6 +250,10 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
         }
       );
 
+    const businessRequesterProfile = resolvePublicBusinessProfileByName(
+      liveOffer.requesterName
+    );
+
     return (
       <OfferDetailsAndNegotiation
         offer={detailModel}
@@ -255,6 +262,13 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
         accountStatus={accountStatus}
         credits={credits}
         membershipStatus={membershipStatus}
+        counterpartyIsBusiness={Boolean(businessRequesterProfile)}
+        counterpartyProfile={businessRequesterProfile}
+        onViewCounterpartyProfile={
+          businessRequesterProfile && onInspectBusinessProfile
+            ? () => onInspectBusinessProfile(businessRequesterProfile.businessName)
+            : undefined
+        }
         onResolveRestriction={onResolveRestriction}
         onBrowseOpportunities={() => {
           setSelectedOfferId(null);
@@ -412,6 +426,7 @@ interface ConnectionsWorkspaceProps {
   onReportIssue: (connId: string, reason: string) => void;
   onCancelConnection: (connId: string) => void;
   onBackToOpportunities: () => void;
+  onViewPartyProfile?: (partyName: string) => void;
 }
 
 export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
@@ -426,6 +441,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
   onReportIssue,
   onCancelConnection,
   onBackToOpportunities,
+  onViewPartyProfile,
 }) => {
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [issueNote, setIssueNote] = useState('Schedule delay or unresponsive contact');
@@ -529,32 +545,55 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
 
         {/* Connection Summary Card */}
         <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <span className="w-10 h-10 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
                 {activeConnection.partyName.slice(0, 1)}
               </span>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[14px] font-semibold text-[#0F1633] truncate">
-                    {activeConnection.partyName}
-                  </span>
-                  <ShieldCheck className="w-4 h-4 text-[#118C5B] shrink-0" />
+                  {viewerRole === 'consumer' && onViewPartyProfile ? (
+                    <button
+                      type="button"
+                      onClick={() => onViewPartyProfile(activeConnection.partyName)}
+                      className="text-[14px] font-semibold text-[#0F1633] hover:text-[#118C5B] hover:underline truncate cursor-pointer text-left"
+                    >
+                      {activeConnection.partyName}
+                    </button>
+                  ) : (
+                    <span className="text-[14px] font-semibold text-[#0F1633] truncate">
+                      {activeConnection.partyName}
+                    </span>
+                  )}
+                  {viewerRole === 'consumer' && (
+                    <ShieldCheck className="w-4 h-4 text-[#118C5B] shrink-0" />
+                  )}
                 </div>
                 <div className="text-[12px] text-[#6E758A] truncate">
                   {viewerRole === 'consumer'
-                    ? 'Verified Agent'
+                    ? 'Business Account'
                     : activeConnection.direction === 'seller'
-                    ? 'Seller'
-                    : 'Buyer'}{' '}
+                    ? 'Private Personal Account · Seller'
+                    : 'Private Personal Account · Buyer'}{' '}
                   · {activeConnection.location}
                 </div>
               </div>
             </div>
 
-            <span className="text-[11px] font-medium text-[#118C5B]">
-              {activeConnection.confirmationState}
-            </span>
+            <div className="flex items-center gap-2.5">
+              {viewerRole === 'consumer' && onViewPartyProfile && (
+                <button
+                  type="button"
+                  onClick={() => onViewPartyProfile(activeConnection.partyName)}
+                  className="px-3 py-1 rounded-full border border-[#DCE0EE] hover:border-[#0F1633] text-[11.5px] font-semibold text-[#0F1633] cursor-pointer"
+                >
+                  Business profile
+                </button>
+              )}
+              <span className="text-[11px] font-medium text-[#118C5B]">
+                {activeConnection.confirmationState}
+              </span>
+            </div>
           </div>
 
           {activeConnection.vehicleSummary && (
@@ -730,7 +769,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
           </div>
 
           <p className="text-[12px] text-[#6E758A] leading-relaxed">
-            Completing the ZAVII connection marks your introduction milestones complete. Vehicle purchase payments and agent commissions are settled directly between buyer, seller, and agent.
+            Payments and commissions settle directly between buyer, seller, and agent.
           </p>
 
           {activeConnection.issueReported && (

@@ -41,10 +41,46 @@ export const createInitialProfileState = (session: AuthSession): ProfileStateDat
       ? 'Under review'
       : 'Not started';
 
+  const bp = session.businessProfile;
+  const derivedClassification = bp?.classification || 'INDEPENDENT_AGENT';
+  const mappedLegacyBusinessType: ProfileStateData['businessType'] =
+    derivedClassification === 'DEALERSHIP'
+      ? 'Dealership'
+      : derivedClassification === 'OTHER'
+      ? 'Vehicle supplier'
+      : 'Independent agent';
+
+  const derivedBusinessName =
+    session.businessName ||
+    bp?.dealershipDetails?.dealershipName ||
+    bp?.independentAgentDetails?.tradingName ||
+    bp?.otherBusinessDetails?.businessName ||
+    (session.accountType === 'BUSINESS' ? session.fullName : 'Mwansa Auto Connect');
+
+  const derivedServiceAreas =
+    bp?.independentAgentDetails?.locationsServed?.length
+      ? bp.independentAgentDetails.locationsServed
+      : bp?.dealershipDetails?.locationsServed?.length
+      ? bp.dealershipDetails.locationsServed
+      : bp?.otherBusinessDetails?.operatingLocations?.length
+      ? bp.otherBusinessDetails.operatingLocations
+      : [session.city];
+
+  const isMockReturningDemo =
+    session.isAuthenticated &&
+    session.isNewUser === false &&
+    session.email === 'mwansa.auto@gmail.com';
+
+  const derivedAboutBio =
+    bp?.otherBusinessDetails?.description ||
+    (isMockReturningDemo
+      ? 'Independent Zambian vehicle sourcing specialist helping buyers inspect duty-paid vehicles with clean ZRA and RTSA documentation.'
+      : '');
+
   return {
     displayName: session.fullName.split(' ')[0] || session.fullName,
     avatarUrl: null,
-    province: CITY_TO_PROVINCE[session.city] || 'Lusaka Province',
+    province: session.province || CITY_TO_PROVINCE[session.city] || 'Lusaka Province',
     language: 'English',
     altPhone: '',
     phoneStatus: mappedPhoneStatus,
@@ -57,7 +93,7 @@ export const createInitialProfileState = (session: AuthSession): ProfileStateDat
     incomingTransferRequestedAt: undefined,
     emailStatus: session.email || session.emailVerified ? 'Verified' : 'Not started',
     preferredContact: session.preferredContact,
-    createdAt: 'November 2026',
+    createdAt: session.isNewUser ? 'Just joined' : 'November 2026',
     // Buyer preferences
     buyerBrands: ['Toyota', 'Honda', 'Mazda'],
     buyerTypes: ['Saloon', 'SUV / 4x4'],
@@ -65,17 +101,49 @@ export const createInitialProfileState = (session: AuthSession): ProfileStateDat
     buyerBudgetRange: 'K100k – K200k',
     // Seller info
     sellerType: 'owner',
-    // Agent professional info
-    businessName: session.businessName || 'Mwansa Auto Connect',
-    businessType: 'Independent agent',
-    yearsExperience: '3–5 years',
-    professionalBio:
-      'Independent Zambian vehicle sourcing and sales specialist helping buyers inspect duty-paid vehicles with clean ZRA and RTSA documentation.',
-    dealershipInfo: 'Showroom viewing appointments in Kabulonga & Woodlands, Lusaka.',
+    // Agent / Business professional info
+    businessName: derivedBusinessName,
+    businessType: mappedLegacyBusinessType,
+    businessClassification: derivedClassification,
+    aboutBio: derivedAboutBio,
+    yearsExperience:
+      bp?.independentAgentDetails?.experienceDuration || '3–5 years',
+    professionalBio: derivedAboutBio,
+    dealershipInfo:
+      bp?.dealershipDetails?.dealershipLocation ||
+      (isMockReturningDemo
+        ? 'Viewing appointments across Kabulonga & Woodlands, Lusaka.'
+        : ''),
+    agentOperatingMode:
+      bp?.independentAgentDetails?.operatingMode || 'independent',
+    agentTradingName:
+      bp?.independentAgentDetails?.tradingName || derivedBusinessName,
+    dealershipLocation:
+      bp?.dealershipDetails?.dealershipLocation ||
+      (derivedClassification === 'DEALERSHIP' ? `${session.city}, Zambia` : ''),
+    dealershipKind: bp?.dealershipDetails?.dealershipKind || 'independent',
+    dealershipVehicleTypes:
+      bp?.dealershipDetails?.vehicleTypes?.length
+        ? bp.dealershipDetails.vehicleTypes
+        : ['Saloons', 'SUVs', 'Pickup Trucks'],
+    otherBusinessDescription: bp?.otherBusinessDetails?.description || '',
+    otherBusinessServices:
+      derivedClassification === 'OTHER'
+        ? ['Vehicle sourcing', 'Import inspection']
+        : [],
+    availabilityDays:
+      bp?.availability?.daysAvailable?.length
+        ? bp.availability.daysAvailable
+        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+    availabilityWindow:
+      bp?.availability?.generalAvailability || 'Business hours (08:00–17:00)',
     agentBrands: ['Toyota', 'Honda', 'Mazda', 'Nissan'],
-    agentCategories: ['Saloons', 'SUVs', 'Hatchbacks'],
+    agentCategories:
+      bp?.dealershipDetails?.vehicleTypes?.length
+        ? bp.dealershipDetails.vehicleTypes
+        : ['Saloons', 'SUVs', 'Hatchbacks'],
     agentVehicleTypes: ['Personal vehicles', '4x4 & Bakkies', 'Hybrid / Electric'],
-    serviceAreas: ['Lusaka', 'Kitwe', 'Ndola'],
+    serviceAreas: derivedServiceAreas,
     publicFields: {
       showBusinessName: true,
       showDescription: true,
@@ -83,15 +151,18 @@ export const createInitialProfileState = (session: AuthSession): ProfileStateDat
       showServiceAreas: true,
       showDirectPhone: false,
     },
-    // Verification statuses
-    idVerificationStatus: session.role === 'agent' ? 'Verified' : 'Not started',
-    idDocumentLabel: session.role === 'agent' ? 'NRC-DEMO-101 · Verified' : '',
-    businessVerificationStatus:
-      session.role === 'agent' ? 'Action required' : 'Not started',
-    businessDocumentLabel:
-      session.role === 'agent'
-        ? 'PACRA printout missing stamp — please resubmit'
-        : '',
+    // Verification statuses — Phase 1 prototype never fabricates KYC checks for newly onboarded users
+    idVerificationStatus: isMockReturningDemo ? 'Verified' : 'Not started',
+    idDocumentLabel: isMockReturningDemo ? 'NRC-DEMO-101 · Verified' : '',
+    businessVerificationStatus: isMockReturningDemo
+      ? 'Under review'
+      : 'Not started',
+    businessDocumentLabel: isMockReturningDemo
+      ? 'PACRA submission pending Phase 2 review'
+      : '',
+    dealershipVerificationStatus:
+      derivedClassification === 'DEALERSHIP' ? 'Not started' : 'Not started',
+    dealershipDocumentLabel: '',
     // Security & Privacy
     biometricLogin: true,
     profileVisibility: 'Visible to verified matches',
@@ -129,12 +200,34 @@ export function calculateProfileCompletion(
   session: AuthSession,
   profile: ProfileStateData
 ): number {
+  // Completeness tracks ONLY profile setup fields — NEVER verification status
+  if (session.accountType === 'BUSINESS' || session.role === 'agent') {
+    const hasDetails =
+      profile.businessClassification === 'DEALERSHIP'
+        ? Boolean(profile.dealershipLocation.trim())
+        : profile.businessClassification === 'OTHER'
+        ? Boolean(profile.otherBusinessDescription.trim())
+        : Boolean(profile.agentOperatingMode);
+
+    const checks: boolean[] = [
+      Boolean(profile.avatarUrl),
+      Boolean(profile.displayName.trim() || session.fullName.trim()) &&
+        Boolean(profile.businessName.trim()),
+      Boolean((profile.aboutBio || profile.professionalBio).trim()),
+      Boolean(session.city) && profile.serviceAreas.length > 0,
+      hasDetails &&
+        profile.availabilityDays.length > 0 &&
+        Boolean(profile.availabilityWindow.trim()),
+      profile.agentCategories.length > 0 && profile.agentBrands.length > 0,
+    ];
+    const completed = checks.filter(Boolean).length;
+    return Math.round((completed / checks.length) * 100);
+  }
+
   const checks: boolean[] = [
     Boolean(session.fullName.trim()),
-    Boolean(session.phone.trim()) &&
-      profile.phoneVerificationStatus === 'verified',
+    Boolean(session.phone.trim()),
     Boolean(session.city),
-    Boolean(session.email?.trim() || session.emailVerified),
     Boolean(profile.avatarUrl),
   ];
 
@@ -143,13 +236,6 @@ export function calculateProfileCompletion(
     checks.push(profile.buyerLocations.length > 0);
   } else if (session.role === 'seller') {
     checks.push(Boolean(profile.sellerType));
-  } else if (session.role === 'agent') {
-    checks.push(Boolean(profile.businessName.trim()));
-    checks.push(Boolean(profile.professionalBio.trim()));
-    checks.push(profile.agentBrands.length > 0);
-    checks.push(profile.serviceAreas.length > 0);
-    checks.push(profile.idVerificationStatus === 'Verified');
-    checks.push(profile.businessVerificationStatus === 'Verified');
   }
 
   const completed = checks.filter(Boolean).length;
@@ -183,19 +269,19 @@ export const INITIAL_WALLET_TRANSACTIONS: WalletTransaction[] = [
 export const PROFILE_FAQS = [
   {
     q: 'When are my phone number and contact details shared?',
-    a: 'Your phone number is kept private while browsing and while submitting a request. It is only shared with the other party after an offer is accepted and terms are agreed.',
+    a: 'Your phone stays hidden until you accept an offer and confirm terms.',
   },
   {
     q: 'Does changing my Buyer Preferences modify my active requests?',
-    a: 'No. Preferences guide which alerts and suggestions ZAVII shows you, while existing active requests keep the exact vehicle details and budget you submitted.',
+    a: 'No — it only tailors alerts. Open requests keep their original specs and budget.',
   },
   {
     q: 'Does Seller Profile verification prove ownership of every vehicle?',
-    a: 'No. Profile verification confirms who holds the account, whereas vehicle ownership or authority to sell is checked separately for each individual vehicle request.',
+    a: 'No. Account verification checks your profile; car ownership is verified per listing.',
   },
   {
     q: 'What happens to my records if I request account deletion?',
-    a: 'Pending requests are closed and your public profile is removed. Completed connections or payment records are retained only where required by Zambian financial or legal compliance.',
+    a: 'Open requests close and your profile is hidden. Completed deals stay archived for legal compliance.',
   },
 ];
 

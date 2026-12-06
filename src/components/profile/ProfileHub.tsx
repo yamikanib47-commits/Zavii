@@ -22,9 +22,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AgentConnection,
+  AgentOffer,
   AuthSession,
   ProfileSectionId,
   ProfileStateData,
+  PublicBusinessProfileData,
   WalletTransaction,
 } from '../../types/leads';
 import {
@@ -56,6 +59,11 @@ import { useLegal } from '../../context/LegalContext';
 
 interface ProfileHubProps {
   session: AuthSession;
+  profile?: ProfileStateData;
+  onUpdateProfile?: (patch: Partial<ProfileStateData>) => void;
+  offers?: AgentOffer[];
+  connections?: AgentConnection[];
+  onOpenPublicProfilePreview?: (draftProfile?: PublicBusinessProfileData) => void;
   credits?: number;
   requestedSection?: { section: ProfileSectionId; nonce: number } | null;
   onAddCredits?: (amount: number) => void;
@@ -68,6 +76,11 @@ interface ProfileHubProps {
 
 export const ProfileHub: React.FC<ProfileHubProps> = ({
   session,
+  profile: controlledProfile,
+  onUpdateProfile,
+  offers = [],
+  connections = [],
+  onOpenPublicProfilePreview,
   credits = 8,
   requestedSection = null,
   onAddCredits,
@@ -78,9 +91,18 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   onLogout,
 }) => {
   const { documents, openDocument, setDocuments, refreshLegalStatus } = useLegal();
-  const [profile, setProfile] = useState<ProfileStateData>(() =>
+  const [uncontrolledProfile, setUncontrolledProfile] = useState<ProfileStateData>(() =>
     createInitialProfileState(session)
   );
+  const profile = controlledProfile ?? uncontrolledProfile;
+  const applyProfilePatch = (patch: Partial<ProfileStateData>) => {
+    if (onUpdateProfile) {
+      onUpdateProfile(patch);
+    } else {
+      setUncontrolledProfile((prev) => ({ ...prev, ...patch }));
+    }
+  };
+
   const [transactions, setTransactions] = useState<WalletTransaction[]>(
     INITIAL_WALLET_TRANSACTIONS
   );
@@ -114,8 +136,10 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
   };
 
   const roleFilteredItems = useMemo(() => {
+    const effectiveRole =
+      session.accountType === 'BUSINESS' ? 'agent' : session.role;
     return PROFILE_NAV_ITEMS.filter((item) => {
-      if (!item.roles.includes(session.role)) return false;
+      if (!item.roles.includes(effectiveRole)) return false;
       if (!searchQuery.trim()) return true;
       const q = searchQuery.trim().toLowerCase();
       return (
@@ -123,7 +147,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
         (item.subtitle && item.subtitle.toLowerCase().includes(q))
       );
     });
-  }, [session.role, searchQuery]);
+  }, [session.accountType, session.role, searchQuery]);
 
   const navigateTo = (section: ProfileSectionId) => {
     if (hasDirtyChanges && section !== activeSection) {
@@ -204,6 +228,11 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             session={session}
             profile={profile}
             onNavigate={navigateTo}
+            onOpenPublicPreview={
+              onOpenPublicProfilePreview
+                ? () => onOpenPublicProfilePreview()
+                : undefined
+            }
             onSwitchRole={session.role !== 'agent' ? onSwitchToAgent : undefined}
           />
         );
@@ -215,7 +244,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             onDirtyChange={setHasDirtyChanges}
             onSave={(sPatch, pPatch) => {
               onUpdateSession(sPatch);
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               showToast('Personal information saved.');
             }}
           />
@@ -227,7 +256,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             profile={profile}
             onSave={(sPatch, pPatch, msg) => {
               onUpdateSession(sPatch);
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               if (msg) showToast(msg);
             }}
           />
@@ -237,7 +266,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
           <BuyerPreferencesSection
             profile={profile}
             onSave={(pPatch) => {
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               showToast('Buyer preferences saved.');
             }}
           />
@@ -249,7 +278,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             profile={profile}
             onSave={(sPatch, pPatch) => {
               onUpdateSession(sPatch);
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               showToast('Seller profile updated.');
             }}
           />
@@ -259,10 +288,13 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
           <AgentProfessionalSection
             session={session}
             profile={profile}
+            offers={offers}
+            connections={connections}
+            onOpenPublicProfilePreview={onOpenPublicProfilePreview}
             onSave={(sPatch, pPatch) => {
               onUpdateSession(sPatch);
-              setProfile((prev) => ({ ...prev, ...pPatch }));
-              showToast('Professional profile saved.');
+              applyProfilePatch(pPatch);
+              showToast('Business profile saved.');
             }}
           />
         );
@@ -271,7 +303,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
           <AgentSpecialisationsSection
             profile={profile}
             onSave={(pPatch) => {
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               showToast('Specialisations & service areas updated.');
             }}
           />
@@ -282,7 +314,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             session={session}
             profile={profile}
             onUpdateProfile={(pPatch, msg) => {
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               if (msg) showToast(msg);
             }}
             onMarkAccountVerified={() =>
@@ -318,7 +350,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             session={session}
             notifications={profile.notifications}
             onSave={(notifications) => {
-              setProfile((prev) => ({ ...prev, notifications }));
+              applyProfilePatch({ notifications });
               showToast('Notification preferences updated.');
             }}
           />
@@ -330,7 +362,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
             profile={profile}
             onNavigate={navigateTo}
             onUpdateProfile={(pPatch, msg) => {
-              setProfile((prev) => ({ ...prev, ...pPatch }));
+              applyProfilePatch(pPatch);
               if (msg) showToast(msg);
             }}
           />
@@ -498,7 +530,7 @@ export const ProfileHub: React.FC<ProfileHubProps> = ({
                       role="switch"
                       aria-checked={profile.biometricLogin}
                       onClick={() => {
-                        setProfile((p) => ({ ...p, biometricLogin: !p.biometricLogin }));
+                        applyProfilePatch({ biometricLogin: !profile.biometricLogin });
                         showToast('Device unlock updated.');
                       }}
                       className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer ${

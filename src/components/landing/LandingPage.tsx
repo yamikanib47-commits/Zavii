@@ -33,6 +33,8 @@ interface LandingPageProps {
   opportunities: OpportunityRequest[];
   onStartFindCar: () => void;
   onStartSellCar: () => void;
+  onStartPersonalFlow?: () => void;
+  onStartBusinessAccount?: () => void;
   onStartAgentApply: () => void;
   onExploreOpportunities: () => void;
   onInspectOpportunity: (opportunity: OpportunityRequest) => void;
@@ -163,6 +165,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   opportunities,
   onStartFindCar,
   onStartSellCar,
+  onStartPersonalFlow,
+  onStartBusinessAccount,
   onStartAgentApply,
   onExploreOpportunities,
   onInspectOpportunity,
@@ -411,10 +415,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={onOpenSignUp || onOpenLogin}
+                    onClick={onStartBusinessAccount || onOpenSignUp || onOpenLogin}
                     className="inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                   >
-                    Create account
+                    Create Business Account
                   </button>
                 </div>
               )}
@@ -483,11 +487,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         type="button"
                         onClick={() => {
                           setMobileMenuOpen(false);
-                          (onOpenSignUp || onOpenLogin)();
+                          (onStartBusinessAccount || onOpenSignUp || onOpenLogin)();
                         }}
                         className="w-full h-11 rounded-full bg-[#0F1633] text-white text-[14px] font-semibold cursor-pointer"
                       >
-                        Create account
+                        Create Business Account
                       </button>
                       <button
                         type="button"
@@ -631,10 +635,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={onOpenSignUp || onOpenLogin}
+                    onClick={onStartBusinessAccount || onOpenSignUp || onOpenLogin}
                     className="hover:text-[#0F1633] font-semibold text-[#0E7A50] cursor-pointer"
                   >
-                    Create account
+                    Create Business Account
                   </button>
                   <span aria-hidden="true" className="text-[#CBD1E1]">
                     ·
@@ -658,6 +662,130 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               }
             />
           </section>
+
+          {/* ================================================================== */}
+          {/* TWO-ACCOUNT ENTRY: FIND OR SELL A VEHICLE VS BUSINESS ACCOUNT      */}
+          {/* ================================================================== */}
+          {!isWaitlist && (
+            <section
+              aria-labelledby="account-entry-heading"
+              className="border-t border-[#E7EAF2] bg-white"
+            >
+              <div className="max-w-[1140px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-16">
+                <div className="max-w-xl">
+                  <h2
+                    id="account-entry-heading"
+                    className="text-[24px] sm:text-[32px] font-bold tracking-[-0.025em] leading-[1.15] text-[#0F1633]"
+                  >
+                    Start the way that fits you best
+                  </h2>
+                  <p className="mt-2 text-[14px] sm:text-[15px] text-[#4C5570]">
+                    Buy or sell one car without an account, or use Google for Business.
+                  </p>
+                </div>
+
+                <div className="mt-7 grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Option 1: Personal (Find or Sell a Vehicle) */}
+                  <div className="rounded-[24px] bg-[#F3F5F8] border border-[#E7EAF2] p-6 sm:p-7 flex flex-col justify-between gap-6">
+                    <div className="space-y-3">
+                      <div className="w-10 h-10 rounded-[12px] bg-[#66F7C2] text-[#0F1633] flex items-center justify-center">
+                        <Car className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-[20px] font-bold text-[#0F1633]">
+                          Find or Sell a Vehicle
+                        </h3>
+                        <p className="mt-1.5 text-[14px] text-[#4C5570] leading-relaxed">
+                          Buy or sell one vehicle without creating an account.
+                        </p>
+                      </div>
+                      <ul className="space-y-1.5 text-[13px] text-[#0F1633]">
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-[#0E7A50] shrink-0" />
+                          <span>Post one buy request or car for sale</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-[#0E7A50] shrink-0" />
+                          <span>No Google login or password needed</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-[#0E7A50] shrink-0" />
+                          <span>Compare offers and accept when ready</span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={onStartPersonalFlow || onStartFindCar}
+                        className="h-11 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52EBB2] text-[#0F1633] text-[13.5px] font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <span>Continue</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onStartSellCar}
+                        className="h-11 px-4 rounded-full bg-white border border-[#DCE0EE] hover:border-[#0F1633] text-[#0F1633] text-[13px] font-semibold cursor-pointer transition-colors"
+                      >
+                        Sell a vehicle
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Option 2: Business Account */}
+                  <div className="rounded-[24px] bg-[#0F1633] text-white p-6 sm:p-7 flex flex-col justify-between gap-6">
+                    <div className="space-y-3">
+                      <div className="w-10 h-10 rounded-[12px] bg-white/10 text-[#66F7C2] flex items-center justify-center">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-[20px] font-bold">
+                          Business Account
+                        </h3>
+                        <p className="mt-1.5 text-[14px] text-white/75 leading-relaxed">
+                          For agents and dealerships managing multiple requests and deals.
+                        </p>
+                      </div>
+                      <ul className="space-y-1.5 text-[13px] text-white/90">
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-[#66F7C2] shrink-0" />
+                          <span>Independent agents, dealerships &amp; car businesses</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-[#66F7C2] shrink-0" />
+                          <span>Send offers &amp; manage active deals</span>
+                        </li>
+                        <li className="flex items-center gap-2">
+                          <Check className="w-4 h-4 text-[#66F7C2] shrink-0" />
+                          <span>Quick setup with Google sign-in</span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={onStartBusinessAccount || onStartAgentApply}
+                        className="h-11 px-6 rounded-full bg-[#66F7C2] hover:bg-[#52EBB2] text-[#0F1633] text-[13.5px] font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                      >
+                        <span>Create Business Account</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onOpenLogin}
+                        className="h-11 px-4 rounded-full bg-white/10 hover:bg-white/15 text-white text-[13px] font-semibold cursor-pointer transition-colors"
+                      >
+                        Log in
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* ================================================================== */}
           {/* SECTION 2: MARKET CONVERSATIONS (3-CARD STRIP)                     */}
@@ -906,7 +1034,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     Track Your Offers &amp; Connections
                   </h3>
                   <p className="mt-3 text-[14.5px] text-white/75 leading-relaxed max-w-md">
-                    Keep every buyer budget, seller asking price, and agreed commission clearly recorded from the first offer through inspection.
+                    Track budgets, prices, and agreed commissions from first offer to handover.
                   </p>
                   <div className="mt-6 flex flex-wrap items-center gap-3">
                     <button
@@ -1068,7 +1196,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       Request → Offer → Connection
                     </h3>
                     <p className="mt-2 text-[13.5px] text-[#4C5570] leading-relaxed">
-                      Every deal follows a transparent three-step path so private contact details are shared only on acceptance.
+                      Three clear steps. Phone numbers unlock only when you accept.
                     </p>
                   </div>
 

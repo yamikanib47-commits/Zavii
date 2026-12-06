@@ -15,6 +15,7 @@ import {
   ConsumerOfferStatus,
   NegotiationEntry,
   OfferStatus,
+  PublicBusinessProfileData,
   SourcingMethod,
 } from '../../types/leads';
 import { SubscriptionStatus } from '../wallet/walletTypes';
@@ -23,6 +24,7 @@ import {
   AccessRestrictionBanner,
   InlineErrorAlert,
 } from '../feedback/StatePrimitives';
+import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
 
 export type UnifiedOfferStatus = OfferStatus | ConsumerOfferStatus;
 
@@ -106,6 +108,9 @@ interface OfferDetailsAndNegotiationProps {
   onSubmitCounteroffer: (payload: CounterofferPayload) => void;
   onViewConnection?: () => void;
   onSimulateAcceptance?: () => void;
+  counterpartyIsBusiness?: boolean;
+  counterpartyProfile?: PublicBusinessProfileData | null;
+  onViewCounterpartyProfile?: () => void;
 }
 
 export const OfferDetailsAndNegotiation: React.FC<
@@ -126,6 +131,9 @@ export const OfferDetailsAndNegotiation: React.FC<
   onSubmitCounteroffer,
   onViewConnection,
   onSimulateAcceptance,
+  counterpartyIsBusiness = false,
+  counterpartyProfile = null,
+  onViewCounterpartyProfile,
 }) => {
   const { requestConfirmation, closeAll } = useActionFeedback();
   const [showCounterForm, setShowCounterForm] = useState(false);
@@ -276,7 +284,7 @@ export const OfferDetailsAndNegotiation: React.FC<
         <div className="rounded-[18px] bg-[#FFFBEB] border border-[#FDE68A] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#92400E]">
           <ArrowLeftRight className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            <strong>New terms received:</strong> Check the updated price and fee below. You can accept, decline, or suggest different terms.
+            <strong>New terms received:</strong> Accept, decline, or counter below.
           </span>
         </div>
       )}
@@ -285,7 +293,7 @@ export const OfferDetailsAndNegotiation: React.FC<
         <div className="rounded-[18px] bg-[#EEF0F6] border border-[#DCE0EE] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#4C5570]">
           <Clock className="w-4 h-4 shrink-0 mt-0.5 text-[#0F1633]" />
           <span>
-            <strong className="text-[#0F1633]">Awaiting response:</strong> Only the receiving party can accept or counter this proposal.
+            <strong className="text-[#0F1633]">Awaiting reply:</strong> Only the other party can accept or counter.
           </span>
         </div>
       )}
@@ -294,7 +302,7 @@ export const OfferDetailsAndNegotiation: React.FC<
         <div className="rounded-[18px] bg-[#E8FAF3] border border-[#A7F3D0] px-4 py-3 flex items-start gap-2.5 text-[12.5px] text-[#065F46]">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#118C5B]" />
           <span>
-            <strong>Agreed terms locked:</strong> Any subsequent changes after acceptance must be agreed inside your Connection.
+            <strong>Terms locked:</strong> Manage updates inside your Connection.
           </span>
         </div>
       )}
@@ -416,32 +424,75 @@ export const OfferDetailsAndNegotiation: React.FC<
           </div>
         )}
 
-        {/* Counterparty Strip */}
-        <div className="pt-3 border-t border-[#F0F2F7] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="w-9 h-9 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
-              {offer.counterpartyName.slice(0, 1)}
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[13.5px] font-semibold text-[#0F1633] truncate">
-                  {offer.counterpartyName}
-                </span>
-                <ShieldCheck className="w-3.5 h-3.5 text-[#118C5B] shrink-0" />
+        {/* Counterparty Profile (Progressive Stage 1 -> Stage 2 for Business Accounts only; strictly private for Personal Accounts) */}
+        {counterpartyIsBusiness &&
+        counterpartyProfile &&
+        counterpartyProfile.accountType === 'BUSINESS' ? (
+          <div className="pt-3 border-t border-[#F0F2F7] space-y-2">
+            <ExpandableBusinessProfile
+              profile={counterpartyProfile}
+              isBusinessAccount
+              roleContextLabel={offer.counterpartyRoleLabel}
+              onViewFullProfile={() => onViewCounterpartyProfile?.()}
+            />
+            {!isAccepted && (
+              <div className="flex items-center justify-end gap-1 text-[11px] text-[#8E95A8] px-1">
+                <Lock className="w-3 h-3" />
+                <span>Contact locked until accepted</span>
               </div>
-              <div className="text-[11.5px] text-[#6E758A] truncate">
-                {offer.counterpartyBadge || offer.counterpartyRoleLabel} · {offer.location}
+            )}
+          </div>
+        ) : (
+          <div className="pt-3 border-t border-[#F0F2F7] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-9 h-9 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
+                {offer.counterpartyName.slice(0, 1)}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  {counterpartyIsBusiness && onViewCounterpartyProfile ? (
+                    <button
+                      type="button"
+                      onClick={onViewCounterpartyProfile}
+                      className="text-[13.5px] font-semibold text-[#0F1633] hover:text-[#118C5B] hover:underline truncate cursor-pointer text-left"
+                    >
+                      {offer.counterpartyName}
+                    </button>
+                  ) : (
+                    <span className="text-[13.5px] font-semibold text-[#0F1633] truncate">
+                      {offer.counterpartyName}
+                    </span>
+                  )}
+                  {counterpartyIsBusiness && (
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#118C5B] shrink-0" />
+                  )}
+                </div>
+                <div className="text-[11.5px] text-[#6E758A] truncate">
+                  {offer.counterpartyBadge || offer.counterpartyRoleLabel} ·{' '}
+                  {offer.location}
+                </div>
               </div>
             </div>
-          </div>
 
-          {!isAccepted && (
-            <span className="text-[11px] text-[#8E95A8] inline-flex items-center gap-1 shrink-0">
-              <Lock className="w-3 h-3" />
-              Contact locked
-            </span>
-          )}
-        </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {counterpartyIsBusiness && onViewCounterpartyProfile && (
+                <button
+                  type="button"
+                  onClick={onViewCounterpartyProfile}
+                  className="px-3 py-1.5 rounded-full border border-[#DCE0EE] hover:border-[#0F1633] text-[11.5px] font-semibold text-[#0F1633] cursor-pointer"
+                >
+                  View profile
+                </button>
+              )}
+              {!isAccepted && (
+                <span className="text-[11px] text-[#8E95A8] inline-flex items-center gap-1 shrink-0">
+                  <Lock className="w-3 h-3" />
+                  Contact locked
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Original vs Revised Comparison (shown when counteroffer exists) */}

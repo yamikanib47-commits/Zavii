@@ -37,15 +37,21 @@ import {
 } from './components/tutorial/tourTypes';
 import { LandingPage } from './components/landing/LandingPage';
 import { LaunchMode, resolveInitialLaunchMode } from './config/launchConfig';
-import { BuyerRequestFlow } from './components/BuyerRequestFlow';
-import { SellerRequestFlow } from './components/SellerRequestFlow';
-import { AgentOnboardingFlow } from './components/AgentOnboardingFlow';
+import {
+  PersonalAccountFlow,
+  PersonalSubmissionResult,
+} from './components/personal/PersonalAccountFlow';
+import { BusinessAccountOnboarding } from './components/business/BusinessAccountOnboarding';
+import { BusinessUpgradeModal } from './components/auth/BusinessUpgradeModal';
+import {
+  buildMockSession,
+  buildPersonalSession,
+  canPersonalAccountSubmitNew,
+  classificationDisplayLabel,
+} from './components/auth/mockAuthStore';
 import { ConsumerDashboard } from './components/ConsumerDashboard';
 import { ContextualAuthModal } from './components/ContextualAuthModal';
-import {
-  AuthExperience,
-  AuthExperienceMode,
-} from './components/auth/AuthExperience';
+import { AuthExperience } from './components/auth/AuthExperience';
 import { ProfileHub } from './components/profile/ProfileHub';
 import { WalletView, WalletWorkspace } from './components/wallet/WalletWorkspace';
 import { OpportunityJourney } from './components/opportunities/OpportunityJourney';
@@ -69,7 +75,6 @@ import {
   AgentConnection,
   AgentOffer,
   AuthSession,
-  BuyerRequestDraft,
   CarCategory,
   ConnectionMilestone,
   ConsumerOffer,
@@ -78,12 +83,15 @@ import {
   NegotiationEntry,
   OpportunityFilters,
   OpportunityRequest,
+  PersonalParticipationRecord,
+  PersonalSubmissionType,
+  ProfileReportSubmission,
   ProfileSectionId,
+  ProfileStateData,
+  PublicBusinessProfileData,
   RequestDirection,
-  SellerRequestDraft,
   SortOption,
   SourcingMethod,
-  UserInterest,
   WorkspaceTab,
   ZaviiNotification,
 } from './types/leads';
@@ -94,10 +102,18 @@ import {
   formatShortKwacha,
   getActiveFilterChips,
 } from './utils/opportunityFilters';
+import { normalizeZambianMobileDigits } from './utils/phoneValidation';
 import { LegalProvider } from './context/LegalContext';
 import { PublicContentProvider } from './context/PublicContentContext';
 import { AdminDashboard } from './components/admin/AdminDashboard';
-import { AdminSectionId } from './types/admin';
+import { AdminModerationReport, AdminSectionId } from './types/admin';
+import { PublicBusinessProfilePage } from './components/business/PublicBusinessProfilePage';
+import { createInitialProfileState } from './components/profile/profileDefaults';
+import {
+  buildOwnPublicBusinessProfile,
+  isPublicProfileEligible,
+  resolvePublicBusinessProfileByName,
+} from './data/businessProfiles';
 import {
   NotificationCentre,
   UnavailableDestinationNotice,
@@ -113,16 +129,13 @@ import { SubscriptionStatus } from './components/wallet/walletTypes';
 
 type AppView =
   | 'guest-home'
-  | 'auth-signup'
   | 'auth-login'
-  | 'auth-forgot'
-  | 'auth-onboarding'
+  | 'personal-flow'
+  | 'business-onboarding'
   | 'browse-opportunities'
-  | 'find-car'
-  | 'sell-car'
-  | 'agent-apply'
   | 'consumer-dashboard'
   | 'agent-dashboard'
+  | 'public-business-profile'
   | 'admin-dashboard';
 
 const REQUEST_TYPE_LABELS: Record<RequestDirection, string> = {
@@ -205,8 +218,38 @@ function ZaviiWorkspace({
   );
   const [adminInitialSection, setAdminInitialSection] =
     useState<AdminSectionId>('dashboard');
-  const [pendingAgentSession, setPendingAgentSession] = useState<AuthSession | null>(null);
-  const [agentApplyStartStep, setAgentApplyStartStep] = useState<number>(1);
+  const [personalLedger, setPersonalLedger] =
+    useState<PersonalParticipationRecord | null>(null);
+  const [personalFlowInitialDirection, setPersonalFlowInitialDirection] =
+    useState<PersonalSubmissionType | undefined>(undefined);
+  const [submittedPhonesHistory, setSubmittedPhonesHistory] = useState<string[]>([]);
+  const [showBusinessUpgradeModal, setShowBusinessUpgradeModal] = useState(false);
+
+  // Lifted Business Profile state, Public Business Profile modal & private moderation reports
+  const [businessProfileState, setBusinessProfileState] =
+    useState<ProfileStateData | null>(null);
+  const [submittedProfileReports, setSubmittedProfileReports] = useState<
+    AdminModerationReport[]
+  >([]);
+  const [publicProfilePageState, setPublicProfilePageState] = useState<{
+    profile: PublicBusinessProfileData;
+    offerContext?: ConsumerOffer | null;
+    isOwnPreview?: boolean;
+    returnView: AppView;
+  } | null>(null);
+
+  const sessionProfileSyncKey = session?.isAuthenticated
+    ? `${session.accountType}:${session.email || ''}:${session.fullName}`
+    : 'guest';
+
+  useEffect(() => {
+    if (session?.isAuthenticated && isPublicProfileEligible(session.accountType)) {
+      setBusinessProfileState(createInitialProfileState(session));
+    } else {
+      setBusinessProfileState(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionProfileSyncKey]);
 
   // Consumer dashboard state (requests, personalised offers, connections)
   const [consumerRequests, setConsumerRequests] = useState<ConsumerRequest[]>(
@@ -251,9 +294,7 @@ function ZaviiWorkspace({
     reason: ContextualAuthReason;
     targetOffer?: ConsumerOffer | null;
   } | null>(null);
-  const [authMode, setAuthMode] = useState<AuthExperienceMode>('login');
   const [authReturnView, setAuthReturnView] = useState<AppView>('guest-home');
-  const [signupInterests, setSignupInterests] = useState<UserInterest[]>(['buyer']);
 
   // Shared Notifications & detail selections
   const [notifications, setNotifications] = useState<ZaviiNotification[]>(
@@ -517,166 +558,190 @@ function ZaviiWorkspace({
     }
   };
 
-  const handleBuyerRequestComplete = (draft: BuyerRequestDraft) => {
-    const phone = `+260 ${draft.phoneDigits.trim() || '97 555 0101'}`;
-    const reqId = `creq-${Date.now()}`;
-    const refCode = `REQ-LSK-${Math.floor(2100 + Math.random() * 899)}`;
-    const parsedDays = Number(draft.timeframeDays.replace(/[^0-9]/g, '')) || 7;
-    const reqTitle = `${draft.makeModel} wanted`;
-    const newReq: ConsumerRequest = {
-      id: reqId,
-      refCode,
-      direction: 'buyer',
-      title: reqTitle,
-      summary: `${draft.yearFrom} · ${draft.transmission} · ${draft.fuel} · ${draft.city}`,
-      budgetOrPrice: draft.budgetAmount,
-      location: draft.city,
-      status: 'Active',
-      statusSubLabel: 'Offers received',
-      createdAt: 'Just now',
-      makeModel: draft.makeModel,
-      category: draft.category,
-      yearFrom: draft.yearFrom,
-      transmission: draft.transmission,
-      fuel: draft.fuel,
-      mileage: draft.mileagePreference || 'Any',
-      colour: draft.colourPreference || 'Any',
-      area: draft.city,
-      timeframeDays: parsedDays,
-      remainingHours: parsedDays * 24,
-      expiresAtLabel: parsedDays <= 2 ? `Expires in ${parsedDays * 24}h` : `${parsedDays} days left`,
-      approachingExpiry: parsedDays <= 2,
-      notes: draft.notes || 'Looking for a clean unit with verified documentation.',
-    };
-    const matchedOffer: ConsumerOffer = {
-      id: `coff-${Date.now()}`,
-      refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
-      requestId: reqId,
-      requestTitle: reqTitle,
-      agentName: 'Mwansa Auto Connect',
-      agentBadge: 'Phone + NRC verified',
-      location: draft.city,
-      title: `${draft.makeModel} sourcing match`,
-      summary: `Clean unit matching your specs in ${draft.city}. Available for inspection within ${draft.timeframeDays}.`,
-      vehicleOrPlanPrice: draft.budgetAmount,
-      proposedFee: 'K4,500',
-      commissionPayer: 'Buyer',
-      terms: 'Commission due on completion',
-      timeline: `Ready in ${draft.timeframeDays}`,
-      submittedAt: 'Just now',
-      sourcingMethod: 'I already have a matching vehicle',
-      direction: 'buyer',
-      status: 'New',
-      awaitingActionFrom: 'requester',
-      agentPhone: '+260 97 555 0101',
-      negotiationHistory: [],
-    };
-
-    setConsumerRequests((prev) => [newReq, ...prev]);
-    setConsumerOffers((prev) => [matchedOffer, ...prev]);
-
-    if (!session?.isAuthenticated) {
-      setSession({
-        isAuthenticated: true,
-        role: 'buyer',
-        interests: ['buyer'],
-        authProvider: draft.authProvider || 'google',
-        emailVerified: true,
-        isNewUser: true,
-        fullName: draft.fullName.trim() || 'ZAVII Buyer',
-        email: draft.googleEmail || 'chanda.buyer@gmail.com',
-        phone,
-        phoneVerificationStatus: 'pending_verification',
-        phoneUpdatedAt: 'Just now',
-        city: draft.city,
-        preferredContact: draft.preferredContact,
-        agentStatus: 'none',
-        accountStatus: 'active',
-        profileCompleted: false,
-      });
+  const handleAttemptPersonalFlow = (initialDirection?: PersonalSubmissionType) => {
+    if (!canPersonalAccountSubmitNew(session, personalLedger)) {
+      setShowBusinessUpgradeModal(true);
+      return;
     }
-    setView('consumer-dashboard');
+    setPersonalFlowInitialDirection(initialDirection);
+    setView('personal-flow');
   };
 
-  const handleSellerRequestComplete = (draft: SellerRequestDraft) => {
-    const phone = `+260 ${draft.phoneDigits.trim() || '97 555 0101'}`;
-    const reqId = `creq-${Date.now()}`;
-    const refCode = `REQ-LSK-${Math.floor(2100 + Math.random() * 899)}`;
-    const reqTitle = `${draft.year} ${draft.makeModel} — Sell request`;
-    const newReq: ConsumerRequest = {
-      id: reqId,
-      refCode,
-      direction: 'seller',
-      title: reqTitle,
-      summary: `${draft.mileage} · ${draft.transmission} · ${draft.area}, ${draft.city}`,
-      budgetOrPrice: draft.askingPrice,
-      location: draft.city,
-      status: 'Active',
-      statusSubLabel: 'Offers received',
-      createdAt: 'Just now',
-      makeModel: draft.makeModel,
-      category: 'sedan',
-      yearFrom: draft.year,
-      transmission: draft.transmission,
-      fuel: draft.fuel,
-      mileage: draft.mileage,
-      colour: 'As pictured',
-      area: draft.area || draft.city,
-      priceFlexibility: draft.priceFlexibility,
-      condition: 'Good',
-      timeframeDays: 7,
-      remainingHours: 168,
-      expiresAtLabel: '7 days left',
-      notes: draft.notes || 'Seller available for accompanied viewings.',
-    };
-    const matchedProposal: ConsumerOffer = {
-      id: `coff-${Date.now()}`,
-      refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
-      requestId: reqId,
-      requestTitle: reqTitle,
-      agentName: 'Copperbelt Motors Network',
-      agentBadge: 'Dealership verified',
-      location: draft.city,
-      title: `Selling proposal · ${draft.year} ${draft.makeModel}`,
-      summary: `Bring vetted cash buyers to ${draft.area}, ${draft.city}. You retain full vehicle control.`,
-      vehicleOrPlanPrice: draft.askingPrice,
-      proposedFee: 'K3,200',
-      commissionPayer: 'Seller',
-      terms: 'Seller retains vehicle control',
-      timeline: 'First viewings in 48h',
-      submittedAt: 'Just now',
-      sourcingMethod: 'I have a potential seller',
-      direction: 'seller',
-      status: 'New',
-      awaitingActionFrom: 'requester',
-      agentPhone: '+260 96 555 0102',
-      negotiationHistory: [],
-    };
-
-    setConsumerRequests((prev) => [newReq, ...prev]);
-    setConsumerOffers((prev) => [matchedProposal, ...prev]);
-
-    if (!session?.isAuthenticated) {
-      setSession({
-        isAuthenticated: true,
-        role: 'seller',
-        interests: ['seller'],
-        authProvider: draft.authProvider || 'google',
-        emailVerified: true,
-        isNewUser: true,
-        fullName: draft.fullName.trim() || 'ZAVII Seller',
-        email: draft.googleEmail || 'chanda.seller@gmail.com',
-        phone,
-        phoneVerificationStatus: 'pending_verification',
-        phoneUpdatedAt: 'Just now',
-        city: draft.city,
-        preferredContact: draft.preferredContact,
-        agentStatus: 'none',
-        accountStatus: 'active',
-        profileCompleted: false,
-      });
+  const handlePersonalSubmissionComplete = (result: PersonalSubmissionResult) => {
+    const normalizedDigits = normalizeZambianMobileDigits(result.normalizedPhoneE164);
+    if (normalizedDigits) {
+      setSubmittedPhonesHistory((prev) => [...prev, normalizedDigits]);
     }
-    setView('consumer-dashboard');
+
+    const formatAmount = (amount: string, currency: 'ZMW' | 'USD') => {
+      const clean = amount.replace(/[^0-9]/g, '');
+      if (!clean) return currency === 'ZMW' ? 'K0' : '$0';
+      const formatted = Number(clean).toLocaleString('en-US');
+      return currency === 'ZMW' ? `K${formatted}` : `$${formatted}`;
+    };
+
+    if (result.submissionType === 'BUY' && result.buyDraft) {
+      const draft = result.buyDraft;
+      const makeModelLabel = draft.unsureExactModel
+        ? draft.generalDescription.trim().slice(0, 48)
+        : `${draft.make.trim()} ${draft.model.trim()}`;
+      const reqTitle = `${makeModelLabel} wanted`;
+      const maxBudgetText = formatAmount(draft.maxBudget, draft.currency);
+      const minClean = draft.minBudget.replace(/[^0-9]/g, '');
+      const budgetDisplay = minClean
+        ? `${formatAmount(draft.minBudget, draft.currency)} – ${maxBudgetText}`
+        : maxBudgetText;
+      const yearLabel = draft.yearRange.trim() || 'Any year';
+
+      const newReq: ConsumerRequest = {
+        id: result.submissionId,
+        refCode: result.submissionRefCode,
+        direction: 'buyer',
+        title: reqTitle,
+        summary: `${yearLabel} · ${draft.category.toUpperCase()} · ${draft.city}`,
+        budgetOrPrice: budgetDisplay,
+        location: draft.city,
+        status: 'Active',
+        statusSubLabel: 'Offers received',
+        createdAt: 'Just now',
+        makeModel: makeModelLabel,
+        category: draft.category,
+        yearFrom: yearLabel,
+        transmission: 'Either',
+        fuel: 'Any',
+        mileage: 'Any',
+        colour: 'Any',
+        area: draft.cityOrTownNote.trim() || draft.city,
+        timeframeDays: 7,
+        remainingHours: 168,
+        expiresAtLabel: '7 days left',
+        approachingExpiry: false,
+        notes:
+          draft.generalDescription.trim() ||
+          'Looking for a clean unit with verified documentation.',
+      };
+      const matchedOffer: ConsumerOffer = {
+        id: `coff-${Date.now()}`,
+        refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
+        requestId: result.submissionId,
+        requestTitle: reqTitle,
+        agentName: 'Mwansa Auto Connect',
+        agentBadge: 'Verified Business Account',
+        location: draft.city,
+        title: `${makeModelLabel} sourcing match`,
+        summary: `Clean unit matching your specs in ${draft.city}. Available for viewing this week.`,
+        vehicleOrPlanPrice: budgetDisplay,
+        proposedFee: 'K4,500',
+        commissionPayer: 'Buyer',
+        terms: 'Commission due on completion',
+        timeline: 'Ready in 3–5 days',
+        submittedAt: 'Just now',
+        sourcingMethod: 'I already have a matching vehicle',
+        direction: 'buyer',
+        status: 'New',
+        awaitingActionFrom: 'requester',
+        agentPhone: '+260 97 555 0101',
+        negotiationHistory: [],
+      };
+
+      if (session?.accountType === 'BUSINESS') {
+        setConsumerRequests((prev) => [newReq, ...prev]);
+        setConsumerOffers((prev) => [matchedOffer, ...prev]);
+      } else {
+        const nextSession = buildPersonalSession({
+          fullName: draft.fullName,
+          phoneDisplay: result.normalizedPhoneDisplay,
+          city: draft.city,
+          country: draft.country,
+          province: draft.province,
+          preferredContact: draft.preferredContact,
+          participation: result.participation,
+        });
+        setPersonalLedger(result.participation);
+        setConsumerRequests([newReq]);
+        setConsumerOffers([matchedOffer]);
+        setConsumerConnections([]);
+        setSession(nextSession);
+      }
+      return;
+    }
+
+    if (result.submissionType === 'SELL' && result.sellDraft) {
+      const draft = result.sellDraft;
+      const makeModelLabel = `${draft.make.trim()} ${draft.model.trim()}`;
+      const reqTitle = `${draft.year} ${makeModelLabel} — Sell request`;
+      const askingDisplay = formatAmount(draft.askingPrice, draft.currency);
+
+      const newReq: ConsumerRequest = {
+        id: result.submissionId,
+        refCode: result.submissionRefCode,
+        direction: 'seller',
+        title: reqTitle,
+        summary: `${draft.mileage} · ${draft.transmission} · ${draft.area || draft.city}, ${draft.city}`,
+        budgetOrPrice: askingDisplay,
+        location: draft.city,
+        status: 'Active',
+        statusSubLabel: 'Offers received',
+        createdAt: 'Just now',
+        makeModel: makeModelLabel,
+        category: 'sedan',
+        yearFrom: draft.year,
+        transmission: draft.transmission,
+        fuel: draft.fuel,
+        mileage: draft.mileage,
+        colour: 'As pictured',
+        area: draft.area || draft.city,
+        priceFlexibility: draft.priceFlexibility,
+        condition: draft.condition,
+        timeframeDays: 7,
+        remainingHours: 168,
+        expiresAtLabel: '7 days left',
+        notes: draft.notes.trim() || 'Seller available for accompanied viewings.',
+      };
+      const matchedProposal: ConsumerOffer = {
+        id: `coff-${Date.now()}`,
+        refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
+        requestId: result.submissionId,
+        requestTitle: reqTitle,
+        agentName: 'Copperbelt Motors Network',
+        agentBadge: 'Verified Dealership',
+        location: draft.city,
+        title: `Selling proposal · ${draft.year} ${makeModelLabel}`,
+        summary: `Bring vetted buyers in ${draft.area || draft.city}, ${draft.city}. You keep full control of your vehicle.`,
+        vehicleOrPlanPrice: askingDisplay,
+        proposedFee: 'K3,200',
+        commissionPayer: 'Seller',
+        terms: 'Seller retains vehicle control',
+        timeline: 'First viewings in 48h',
+        submittedAt: 'Just now',
+        sourcingMethod: 'I have a potential seller',
+        direction: 'seller',
+        status: 'New',
+        awaitingActionFrom: 'requester',
+        agentPhone: '+260 96 555 0102',
+        negotiationHistory: [],
+      };
+
+      if (session?.accountType === 'BUSINESS') {
+        setConsumerRequests((prev) => [newReq, ...prev]);
+        setConsumerOffers((prev) => [matchedProposal, ...prev]);
+      } else {
+        const nextSession = buildPersonalSession({
+          fullName: draft.fullName,
+          phoneDisplay: result.normalizedPhoneDisplay,
+          city: draft.city,
+          country: draft.country,
+          province: draft.province,
+          preferredContact: draft.preferredContact,
+          participation: result.participation,
+        });
+        setPersonalLedger(result.participation);
+        setConsumerRequests([newReq]);
+        setConsumerOffers([matchedProposal]);
+        setConsumerConnections([]);
+        setSession(nextSession);
+      }
+    }
   };
 
   const syncLinkedOpportunity = (
@@ -799,6 +864,21 @@ function ZaviiWorkspace({
           : r
       )
     );
+    // Closing a Personal Account submission never restores the single-submission allowance.
+    if (
+      session?.accountType !== 'BUSINESS' &&
+      personalLedger?.associatedSubmissionId === reqId
+    ) {
+      const updatedLedger: PersonalParticipationRecord = {
+        ...personalLedger,
+        status: 'CLOSED',
+        deletedOrExpiredCount: (personalLedger.deletedOrExpiredCount || 0) + 1,
+      };
+      setPersonalLedger(updatedLedger);
+      setSession((prev) =>
+        prev ? { ...prev, personalParticipation: updatedLedger } : prev
+      );
+    }
     syncLinkedOpportunity(target?.linkedOpportunityId, {
       status: 'Closed',
       approachingExpiry: false,
@@ -809,6 +889,21 @@ function ZaviiWorkspace({
   const handleDeleteConsumerRequest = (reqId: string) => {
     const target = consumerRequests.find((r) => r.id === reqId);
     setConsumerRequests((prev) => prev.filter((r) => r.id !== reqId));
+    // Deleting a Personal Account submission never restores the single-submission allowance.
+    if (
+      session?.accountType !== 'BUSINESS' &&
+      personalLedger?.associatedSubmissionId === reqId
+    ) {
+      const updatedLedger: PersonalParticipationRecord = {
+        ...personalLedger,
+        status: 'CLOSED',
+        deletedOrExpiredCount: (personalLedger.deletedOrExpiredCount || 0) + 1,
+      };
+      setPersonalLedger(updatedLedger);
+      setSession((prev) =>
+        prev ? { ...prev, personalParticipation: updatedLedger } : prev
+      );
+    }
     syncLinkedOpportunity(target?.linkedOpportunityId, {
       status: 'Closed',
       expiresAtLabel: 'Removed by owner',
@@ -1025,62 +1120,37 @@ function ZaviiWorkspace({
     );
   };
 
-  const syncViewWithAuthMode = (mode: AuthExperienceMode) => {
-    setAuthMode(mode);
-    if (mode === 'login') {
-      setView('auth-login');
-    } else if (mode === 'forgot-password') {
-      setView('auth-forgot');
-    } else if (mode === 'onboarding') {
-      setView('auth-onboarding');
-    } else {
-      setView('auth-signup');
-    }
-  };
-
-  const openAuthExperience = (
-    mode: AuthExperienceMode,
-    returnTo?: AppView
-  ) => {
+  const openBusinessLogin = (returnTo?: AppView) => {
     const safeReturn: AppView =
       returnTo ||
-      (view === 'browse-opportunities' || view === 'agent-apply'
+      (view === 'browse-opportunities' || view === 'business-onboarding'
         ? view
         : 'guest-home');
     setAuthReturnView(safeReturn);
     setAuthPrompt(null);
-    syncViewWithAuthMode(mode);
+    setView('auth-login');
   };
 
   const routeAuthenticatedSession = (
     nextSession: AuthSession,
     targetOffer?: ConsumerOffer | null
   ) => {
-    if (nextSession.role === 'agent') {
-      if (nextSession.agentStatus === 'approved') {
-        setSignedInContact(nextSession.businessName || nextSession.fullName);
-        setActiveTab('opportunities');
-        setView('agent-dashboard');
-      } else {
-        setPendingAgentSession(nextSession);
-        setAgentApplyStartStep(nextSession.agentStatus === 'pending' ? 7 : 1);
-        setView('agent-apply');
-      }
+    setShowBusinessUpgradeModal(false);
+
+    if (nextSession.accountType === 'BUSINESS' || nextSession.role === 'agent') {
+      setSignedInContact(nextSession.businessName || nextSession.fullName);
+      setActiveTab('opportunities');
+      setView('agent-dashboard');
       return;
     }
 
+    if (nextSession.personalParticipation) {
+      setPersonalLedger(nextSession.personalParticipation);
+    }
     if (targetOffer) {
       handleAcceptConsumerOffer(targetOffer);
     }
     setView('consumer-dashboard');
-  };
-
-  const handleRegisteredNewUser = (nextSession: AuthSession) => {
-    setSession(nextSession);
-    if (nextSession.interests && nextSession.interests.length > 0) {
-      setSignupInterests(nextSession.interests);
-    }
-    syncViewWithAuthMode('onboarding');
   };
 
   const handleLoggedInReturningUser = (nextSession: AuthSession) => {
@@ -1092,13 +1162,6 @@ function ZaviiWorkspace({
     const targetOffer = authPrompt?.targetOffer;
     setSession(nextSession);
     setAuthPrompt(null);
-    if (nextSession.isNewUser) {
-      if (nextSession.interests && nextSession.interests.length > 0) {
-        setSignupInterests(nextSession.interests);
-      }
-      syncViewWithAuthMode('onboarding');
-      return;
-    }
     routeAuthenticatedSession(nextSession, targetOffer);
   };
 
@@ -1565,11 +1628,162 @@ function ZaviiWorkspace({
     }
   };
 
-  // Clear active tutorial or help overlays on logout
+  const handleInspectBusinessProfile = useCallback(
+    (businessName: string, offerContext?: ConsumerOffer) => {
+      const resolved = resolvePublicBusinessProfileByName(
+        businessName,
+        session,
+        businessProfileState,
+        offers,
+        connections
+      );
+      if (!resolved || resolved.accountType !== 'BUSINESS') return;
+      const isOwn =
+        Boolean(session?.isAuthenticated) &&
+        isPublicProfileEligible(session?.accountType) &&
+        resolved.id === 'own-business-profile';
+      setPublicProfilePageState((prev) => ({
+        profile: resolved,
+        offerContext: offerContext || null,
+        isOwnPreview: isOwn,
+        returnView:
+          view === 'public-business-profile'
+            ? prev?.returnView || 'guest-home'
+            : view,
+      }));
+      setView('public-business-profile');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [session, businessProfileState, offers, connections, view, setView]
+  );
+
+  const handleOpenOwnPublicProfilePreview = useCallback(
+    (draftProfile?: PublicBusinessProfileData) => {
+      if (
+        !session?.isAuthenticated ||
+        !isPublicProfileEligible(session.accountType)
+      ) {
+        return;
+      }
+      const own =
+        draftProfile ||
+        (businessProfileState
+          ? buildOwnPublicBusinessProfile(
+              session,
+              businessProfileState,
+              offers,
+              connections
+            )
+          : null);
+      if (!own || own.accountType !== 'BUSINESS') return;
+      setPublicProfilePageState((prev) => ({
+        profile: own,
+        offerContext: null,
+        isOwnPreview: true,
+        returnView:
+          view === 'public-business-profile'
+            ? prev?.returnView || 'agent-dashboard'
+            : view,
+      }));
+      setView('public-business-profile');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [session, businessProfileState, offers, connections, view, setView]
+  );
+
+  const handleConnectFromPublicProfile = useCallback(
+    (targetProfile: PublicBusinessProfileData) => {
+      const offerContext = publicProfilePageState?.offerContext || null;
+      setPublicProfilePageState(null);
+
+      if (offerContext) {
+        if (!session?.isAuthenticated) {
+          setAuthPrompt({
+            reason: 'accept-offer',
+            targetOffer: offerContext,
+          });
+          setView('guest-home');
+          return;
+        }
+        if (session.accountType === 'PERSONAL') {
+          handleAcceptConsumerOffer(offerContext);
+          setRequestedConsumerTab({
+            tab: 'connections',
+            clearDetails: true,
+            nonce: Date.now(),
+          });
+          setView('consumer-dashboard');
+          return;
+        }
+      }
+
+      if (!session?.isAuthenticated) {
+        setPersonalFlowInitialDirection('BUY');
+        setView('personal-flow');
+        return;
+      }
+
+      if (session.accountType === 'PERSONAL') {
+        if (canPersonalAccountSubmitNew(session, personalLedger)) {
+          setPersonalFlowInitialDirection('BUY');
+          setView('personal-flow');
+        } else {
+          setView('consumer-dashboard');
+          setShowBusinessUpgradeModal(true);
+        }
+        return;
+      }
+
+      // Business user browsing another Business profile stays in workspace
+      if (targetProfile.id !== 'own-business-profile') {
+        setActiveTab('opportunities');
+        setView('agent-dashboard');
+      } else {
+        setActiveTab('profile');
+        setView('agent-dashboard');
+      }
+    },
+    [publicProfilePageState, session, personalLedger, setView]
+  );
+
+  const handleSubmitProfileReport = useCallback(
+    (submission: ProfileReportSubmission) => {
+      const refNum = Math.floor(100 + Math.random() * 899);
+      const report: AdminModerationReport = {
+        id: `rep-biz-${Date.now()}`,
+        refCode: `MOD-${refNum}`,
+        targetType: 'User',
+        targetId: submission.targetBusinessId,
+        targetName: submission.targetBusinessName,
+        reportedBy: session?.isAuthenticated
+          ? session.fullName
+          : 'Platform Visitor',
+        reason: submission.category,
+        severity:
+          submission.triggerSource === 'suspicious_activity' ? 'High' : 'Medium',
+        submittedAt: 'Just now',
+        status: 'Open',
+        details:
+          submission.details ||
+          `Private report submitted from Public Business Profile (${
+            submission.triggerSource === 'suspicious_activity'
+              ? 'Suspicious activity flag'
+              : 'Profile report'
+          }).`,
+      };
+      setSubmittedProfileReports((prev) => [report, ...prev]);
+    },
+    [session]
+  );
+
+  // Clear active tutorial, help overlays, or own preview on logout
   useEffect(() => {
     if (!session?.isAuthenticated) {
       setActiveTourId(null);
       setTourStepIndex(0);
+      setPublicProfilePageState((prev) =>
+        prev?.isOwnPreview ? null : prev
+      );
     }
   }, [session?.isAuthenticated]);
 
@@ -1711,15 +1925,13 @@ function ZaviiWorkspace({
   }, [session?.isAuthenticated, session?.role, session?.agentStatus, view, startTour]);
 
   const handleOpenContextualHelp = useCallback(() => {
-    if (view === 'find-car') {
-      setContextualHelpId('find-car');
+    if (view === 'personal-flow') {
+      setContextualHelpId(
+        personalFlowInitialDirection === 'SELL' ? 'sell-car' : 'find-car'
+      );
       return;
     }
-    if (view === 'sell-car') {
-      setContextualHelpId('sell-car');
-      return;
-    }
-    if (view === 'agent-apply') {
+    if (view === 'business-onboarding') {
       setContextualHelpId('agent-apply');
       return;
     }
@@ -1795,6 +2007,7 @@ function ZaviiWorkspace({
     setContextualHelpId('general');
   }, [
     view,
+    personalFlowInitialDirection,
     activeOpportunity,
     consumerViewContext,
     session?.role,
@@ -1809,19 +2022,29 @@ function ZaviiWorkspace({
         <ContextualAuthModal
           reason={authPrompt.reason}
           targetOffer={authPrompt.targetOffer}
-          pendingAgentSession={pendingAgentSession}
           onAuthenticated={handleContextualAuthenticated}
-          onStartSignUp={() => openAuthExperience('signup-intent')}
-          onStartBuyerRequest={() => setView('find-car')}
-          onStartAgentApplication={() => {
-            setAgentApplyStartStep(1);
-            setView('agent-apply');
+          onStartBusinessAccount={() => {
+            setAuthPrompt(null);
+            setView('business-onboarding');
           }}
-          onViewPendingStatus={() => {
-            setAgentApplyStartStep(7);
-            setView('agent-apply');
+          onStartPersonalFlow={() => {
+            setAuthPrompt(null);
+            handleAttemptPersonalFlow();
           }}
           onClose={() => setAuthPrompt(null)}
+        />
+      )}
+      {showBusinessUpgradeModal && (
+        <BusinessUpgradeModal
+          personalRefCode={
+            session?.personalParticipation?.referenceCode ||
+            personalLedger?.referenceCode
+          }
+          onCreateBusinessAccount={() => {
+            setShowBusinessUpgradeModal(false);
+            setView('business-onboarding');
+          }}
+          onClose={() => setShowBusinessUpgradeModal(false)}
         />
       )}
       <GuidedTutorial
@@ -1872,12 +2095,11 @@ function ZaviiWorkspace({
           launchMode={launchMode}
           onChangeLaunchMode={setLaunchMode}
           opportunities={opportunities}
-          onStartFindCar={() => setView('find-car')}
-          onStartSellCar={() => setView('sell-car')}
-          onStartAgentApply={() => {
-            setAgentApplyStartStep(1);
-            setView('agent-apply');
-          }}
+          onStartFindCar={() => handleAttemptPersonalFlow('BUY')}
+          onStartSellCar={() => handleAttemptPersonalFlow('SELL')}
+          onStartPersonalFlow={() => handleAttemptPersonalFlow(undefined)}
+          onStartBusinessAccount={() => setView('business-onboarding')}
+          onStartAgentApply={() => setView('business-onboarding')}
           onExploreOpportunities={() => {
             if (session?.isAuthenticated && session.agentStatus === 'approved') {
               setActiveTab('opportunities');
@@ -1896,8 +2118,8 @@ function ZaviiWorkspace({
               setView('browse-opportunities');
             }
           }}
-          onOpenLogin={() => openAuthExperience('login', 'guest-home')}
-          onOpenSignUp={() => openAuthExperience('signup-intent', 'guest-home')}
+          onOpenLogin={() => openBusinessLogin('guest-home')}
+          onOpenSignUp={() => setView('business-onboarding')}
           onOpenAdmin={() => setView('admin-dashboard')}
         />
         {sharedModals}
@@ -1905,70 +2127,14 @@ function ZaviiWorkspace({
     );
   }
 
-  if (
-    view === 'auth-signup' ||
-    view === 'auth-login' ||
-    view === 'auth-forgot' ||
-    view === 'auth-onboarding'
-  ) {
+  if (view === 'auth-login') {
     return (
       <>
         <AuthExperience
-          mode={authMode}
-          onChangeMode={syncViewWithAuthMode}
-          selectedInterests={signupInterests}
-          onChangeInterests={(next) => {
-            setSignupInterests(next);
-            setSession((prev) => (prev ? { ...prev, interests: next } : prev));
-          }}
-          session={session}
           onBack={() => setView(authReturnView)}
-          onRegisteredNewUser={handleRegisteredNewUser}
-          onLoggedInReturningUser={handleLoggedInReturningUser}
-          onOnboardingChooseBuyer={() => {
-            setSession((prev) =>
-              prev ? { ...prev, role: 'buyer', interests: signupInterests } : prev
-            );
-            setView('find-car');
-          }}
-          onOnboardingChooseSeller={() => {
-            setSession((prev) =>
-              prev ? { ...prev, role: 'seller', interests: signupInterests } : prev
-            );
-            setView('sell-car');
-          }}
-          onOnboardingChooseAgent={() => {
-            setAgentApplyStartStep(1);
-            setView('agent-apply');
-          }}
-          onOnboardingOpenWorkspace={() => {
-            const prefersSeller =
-              signupInterests.includes('seller') &&
-              !signupInterests.includes('buyer');
-            const agentOnly =
-              signupInterests.includes('agent') &&
-              !signupInterests.includes('buyer') &&
-              !signupInterests.includes('seller');
-            if (agentOnly) {
-              setAgentApplyStartStep(1);
-              setView('agent-apply');
-              return;
-            }
-            setSession((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    role: prefersSeller ? 'seller' : 'buyer',
-                    interests: signupInterests,
-                  }
-                : prev
-            );
-            setView('consumer-dashboard');
-          }}
-          onOnboardingBrowseRequests={() => {
-            setActiveOpportunity(null);
-            setView('browse-opportunities');
-          }}
+          onLoggedInUser={handleLoggedInReturningUser}
+          onStartBusinessAccount={() => setView('business-onboarding')}
+          onStartPersonalFlow={() => handleAttemptPersonalFlow(undefined)}
         />
         {sharedModals}
       </>
@@ -1983,6 +2149,7 @@ function ZaviiWorkspace({
           onChangeLaunchMode={setLaunchMode}
           opportunities={opportunities}
           initialSection={adminInitialSection}
+          externalReports={submittedProfileReports}
           onPreviewLanding={() => {
             setAdminInitialSection('content');
             setView('guest-home');
@@ -1998,58 +2165,51 @@ function ZaviiWorkspace({
     );
   }
 
-  if (view === 'find-car') {
+  if (view === 'personal-flow') {
     return (
       <>
-        <BuyerRequestFlow
-          existingSession={session}
-          onComplete={handleBuyerRequestComplete}
-          onBackHome={() =>
-            setView(session?.isAuthenticated ? 'consumer-dashboard' : 'guest-home')
-          }
-          onOpenHelp={handleOpenContextualHelp}
-        />
-        {sharedModals}
-      </>
-    );
-  }
-
-  if (view === 'sell-car') {
-    return (
-      <>
-        <SellerRequestFlow
-          existingSession={session}
-          onComplete={handleSellerRequestComplete}
-          onBackHome={() =>
-            setView(session?.isAuthenticated ? 'consumer-dashboard' : 'guest-home')
-          }
-          onOpenHelp={handleOpenContextualHelp}
-        />
-        {sharedModals}
-      </>
-    );
-  }
-
-  if (view === 'agent-apply') {
-    return (
-      <>
-        <AgentOnboardingFlow
-          initialStep={agentApplyStartStep}
-          existingSession={session}
-          existingPendingSession={pendingAgentSession}
-          onApplicationSubmitted={(pending) => {
-            setPendingAgentSession(pending);
-            setSession(pending);
+        <PersonalAccountFlow
+          initialDirection={personalFlowInitialDirection}
+          submittedPhonesHistory={submittedPhonesHistory}
+          onSubmissionCreated={handlePersonalSubmissionComplete}
+          onEnterWorkspace={() => {
+            setRequestedConsumerTab({
+              tab: 'requests',
+              clearDetails: true,
+              nonce: Date.now(),
+            });
+            setView('consumer-dashboard');
           }}
-          onSimulateApprove={(approved) => {
-            setSession(approved);
-            setPendingAgentSession(null);
-            setSignedInContact(approved.businessName || approved.fullName);
+          onOpenBusinessUpgrade={() => setView('business-onboarding')}
+          onBackHome={() =>
+            setView(session?.isAuthenticated ? 'consumer-dashboard' : 'guest-home')
+          }
+          onOpenHelp={handleOpenContextualHelp}
+        />
+        {sharedModals}
+      </>
+    );
+  }
+
+  if (view === 'business-onboarding') {
+    return (
+      <>
+        <BusinessAccountOnboarding
+          existingSession={session}
+          onComplete={(businessSession) => {
+            setSession(businessSession);
+            setShowBusinessUpgradeModal(false);
+            setSignedInContact(
+              businessSession.businessName || businessSession.fullName
+            );
             setActiveTab('opportunities');
             setView('agent-dashboard');
           }}
-          onBackHome={() => setView('guest-home')}
-          onGoToLogin={() => openAuthExperience('login', 'agent-apply')}
+          onReturningBusinessLogin={handleLoggedInReturningUser}
+          onGoToLogin={() => openBusinessLogin('business-onboarding')}
+          onBackHome={() =>
+            setView(session?.isAuthenticated ? 'consumer-dashboard' : 'guest-home')
+          }
           onOpenHelp={handleOpenContextualHelp}
         />
         {sharedModals}
@@ -2057,53 +2217,127 @@ function ZaviiWorkspace({
     );
   }
 
-  if (view === 'consumer-dashboard' && session?.isAuthenticated) {
+  const renderPublicBusinessProfilePage = () => {
+    if (view !== 'public-business-profile' || !publicProfilePageState) {
+      return null;
+    }
+    return (
+      <PublicBusinessProfilePage
+        profile={publicProfilePageState.profile}
+        opportunities={opportunities}
+        isOwnProfile={Boolean(publicProfilePageState.isOwnPreview)}
+        isPreviewMode={Boolean(publicProfilePageState.isOwnPreview)}
+        connectLabel={
+          publicProfilePageState.offerContext ? 'Accept & connect' : 'Connect'
+        }
+        onBack={() => {
+          const target = publicProfilePageState.returnView;
+          setPublicProfilePageState(null);
+          setView(target);
+        }}
+        onConnect={handleConnectFromPublicProfile}
+        onEditProfile={() => {
+          setPublicProfilePageState(null);
+          setActiveTab('profile');
+          setRequestedAgentProfileSection({
+            section: 'agent-professional',
+            nonce: Date.now(),
+          });
+          setView('agent-dashboard');
+        }}
+        onSelectOpportunity={(op) => {
+          setPublicProfilePageState(null);
+          setActiveOpportunity(op);
+          if (
+            session?.isAuthenticated &&
+            (session.accountType === 'BUSINESS' ||
+              session.agentStatus === 'approved')
+          ) {
+            setActiveTab('opportunities');
+            setView('agent-dashboard');
+          } else {
+            setView('browse-opportunities');
+          }
+        }}
+        onSubmitReport={handleSubmitProfileReport}
+      />
+    );
+  };
+
+  const keepConsumerMountedForBack =
+    view === 'public-business-profile' &&
+    publicProfilePageState?.returnView === 'consumer-dashboard' &&
+    Boolean(session?.isAuthenticated);
+
+  if (
+    (view === 'consumer-dashboard' && session?.isAuthenticated) ||
+    keepConsumerMountedForBack
+  ) {
     return (
       <>
-        <ConsumerDashboard
-          session={session}
-          requests={consumerRequests}
-          offers={consumerOffers}
-          connections={consumerConnections}
-          notifications={consumerNotifications}
-          onMarkNotificationRead={handleMarkNotificationRead}
-          onMarkAllNotificationsRead={() =>
-            handleMarkAllNotificationsReadForScope('consumer')
-          }
-          onDismissNotification={handleDismissNotification}
-          onUndoDismissNotification={handleUndoDismissNotification}
-          onRestoreDismissedNotifications={() =>
-            handleRestoreDismissedNotifications('consumer')
-          }
-          onAcceptOffer={handleAcceptConsumerOffer}
-          onDeclineOffer={handleDeclineConsumerOffer}
-          onWithdrawOffer={handleWithdrawConsumerOffer}
-          onCounterOffer={handleCounterConsumerOffer}
-          onUpdateRequest={handleUpdateConsumerRequest}
-          onPauseRequest={handlePauseConsumerRequest}
-          onReactivateRequest={handleReactivateConsumerRequest}
-          onRenewRequest={handleRenewConsumerRequest}
-          onCloseRequest={handleCloseConsumerRequest}
-          onDeleteRequest={handleDeleteConsumerRequest}
-          onUpdateMilestone={handleUpdateConsumerMilestone}
-          onCompleteTransaction={handleCompleteConsumerTransaction}
-          onReportConnectionIssue={handleReportConsumerConnectionIssue}
-          onCancelConnection={handleCancelConsumerConnection}
-          onUpdateSession={(patch) => {
-            setSession((prev) => (prev ? { ...prev, ...patch } : prev));
-          }}
-          onStartFindCar={() => setView('find-car')}
-          onStartSellCar={() => setView('sell-car')}
-          onSwitchToAgent={() => {
-            setAgentApplyStartStep(1);
-            setView('agent-apply');
-          }}
-          onLogout={handleLogout}
-          onOpenHelp={handleOpenContextualHelp}
-          onReplayTour={handleReplayRoleTour}
-          requestedTab={requestedConsumerTab}
-          onViewContextChange={setConsumerViewContext}
-        />
+        {session && (
+          <div
+            className={view === 'public-business-profile' ? 'hidden' : undefined}
+          >
+            <ConsumerDashboard
+              session={session}
+              requests={consumerRequests}
+              offers={consumerOffers}
+              connections={consumerConnections}
+              notifications={consumerNotifications}
+              onMarkNotificationRead={handleMarkNotificationRead}
+              onMarkAllNotificationsRead={() =>
+                handleMarkAllNotificationsReadForScope('consumer')
+              }
+              onDismissNotification={handleDismissNotification}
+              onUndoDismissNotification={handleUndoDismissNotification}
+              onRestoreDismissedNotifications={() =>
+                handleRestoreDismissedNotifications('consumer')
+              }
+              onAcceptOffer={handleAcceptConsumerOffer}
+              onDeclineOffer={handleDeclineConsumerOffer}
+              onWithdrawOffer={handleWithdrawConsumerOffer}
+              onCounterOffer={handleCounterConsumerOffer}
+              onUpdateRequest={handleUpdateConsumerRequest}
+              onPauseRequest={handlePauseConsumerRequest}
+              onReactivateRequest={handleReactivateConsumerRequest}
+              onRenewRequest={handleRenewConsumerRequest}
+              onCloseRequest={handleCloseConsumerRequest}
+              onDeleteRequest={handleDeleteConsumerRequest}
+              onUpdateMilestone={handleUpdateConsumerMilestone}
+              onCompleteTransaction={handleCompleteConsumerTransaction}
+              onReportConnectionIssue={handleReportConsumerConnectionIssue}
+              onCancelConnection={handleCancelConsumerConnection}
+              onUpdateSession={(patch) => {
+                setSession((prev) => (prev ? { ...prev, ...patch } : prev));
+              }}
+              canCreateNewSubmission={canPersonalAccountSubmitNew(
+                session,
+                personalLedger
+              )}
+              onRequireBusinessUpgrade={() => setShowBusinessUpgradeModal(true)}
+              onStartFindCar={() => handleAttemptPersonalFlow('BUY')}
+              onStartSellCar={() => handleAttemptPersonalFlow('SELL')}
+              onSwitchToAgent={() => setView('business-onboarding')}
+              onLogout={handleLogout}
+              onOpenHelp={handleOpenContextualHelp}
+              onReplayTour={handleReplayRoleTour}
+              requestedTab={requestedConsumerTab}
+              onInspectBusinessProfile={handleInspectBusinessProfile}
+              onViewContextChange={setConsumerViewContext}
+            />
+          </div>
+        )}
+        {renderPublicBusinessProfilePage()}
+        {sharedModals}
+      </>
+    );
+  }
+
+  if (view === 'public-business-profile' && publicProfilePageState) {
+    return (
+      <>
+        {renderPublicBusinessProfilePage()}
         {sharedModals}
       </>
     );
@@ -2139,27 +2373,24 @@ function ZaviiWorkspace({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setView('find-car')}
+                  onClick={() => handleAttemptPersonalFlow('BUY')}
                   className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
                 >
                   Find a Car
                 </button>
                 <button
                   type="button"
-                  onClick={() => setView('sell-car')}
+                  onClick={() => handleAttemptPersonalFlow('SELL')}
                   className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
                 >
                   Sell My Car
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAgentApplyStartStep(1);
-                    setView('agent-apply');
-                  }}
+                  onClick={() => setView('business-onboarding')}
                   className="hover:text-[#0F1633] cursor-pointer whitespace-nowrap"
                 >
-                  Become an Agent
+                  Business Account
                 </button>
               </nav>
             </div>
@@ -2176,21 +2407,17 @@ function ZaviiWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  openAuthExperience('login', 'browse-opportunities')
-                }
+                onClick={() => openBusinessLogin('browse-opportunities')}
                 className="px-3.5 py-2 rounded-full text-[13px] font-semibold text-[#4C5570] hover:text-[#0F1633] hover:bg-[#F3F5F8] whitespace-nowrap cursor-pointer transition-colors"
               >
                 Log in
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  openAuthExperience('signup-intent', 'browse-opportunities')
-                }
+                onClick={() => setView('business-onboarding')}
                 className="px-4 py-2 rounded-full bg-[#0F1633] hover:bg-[#1B254F] text-white text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
               >
-                Create account
+                Create Business Account
               </button>
             </div>
           </div>
@@ -2207,6 +2434,9 @@ function ZaviiWorkspace({
               onBackToOpportunities={() => setActiveOpportunity(null)}
               onGoToMyOffers={() => setAuthPrompt({ reason: 'agent-opportunities' })}
               onRequireAuthForOffer={() => setAuthPrompt({ reason: 'agent-opportunities' })}
+              onInspectBusinessProfile={(businessName) =>
+                handleInspectBusinessProfile(businessName)
+              }
             />
           ) : (
             <div className="space-y-5">
@@ -2224,7 +2454,7 @@ function ZaviiWorkspace({
                     Browse open car requests
                   </h1>
                   <p className="text-[13.5px] text-[#4C5570] mt-1">
-                    See cars buyers want and cars owners are selling across Zambia. Sign in as an approved agent when ready to send an offer.
+                    Open buyer and seller requests across Zambia. Sign in with a Business Account to send offers.
                   </p>
                 </div>
 
@@ -2414,20 +2644,22 @@ function ZaviiWorkspace({
     );
   }
 
-  // Guard Agent Dashboard behind approved agent authentication
-  if (view !== 'agent-dashboard' || session?.agentStatus !== 'approved') {
+  // Guard Business Dashboard behind Business Account authentication
+  if (
+    view !== 'agent-dashboard' ||
+    (session?.accountType !== 'BUSINESS' && session?.agentStatus !== 'approved')
+  ) {
     return (
       <>
         <LandingPage
           launchMode={launchMode}
           onChangeLaunchMode={setLaunchMode}
           opportunities={opportunities}
-          onStartFindCar={() => setView('find-car')}
-          onStartSellCar={() => setView('sell-car')}
-          onStartAgentApply={() => {
-            setAgentApplyStartStep(1);
-            setView('agent-apply');
-          }}
+          onStartFindCar={() => handleAttemptPersonalFlow('BUY')}
+          onStartSellCar={() => handleAttemptPersonalFlow('SELL')}
+          onStartPersonalFlow={() => handleAttemptPersonalFlow(undefined)}
+          onStartBusinessAccount={() => setView('business-onboarding')}
+          onStartAgentApply={() => setView('business-onboarding')}
           onExploreOpportunities={() => {
             setActiveOpportunity(null);
             setView('browse-opportunities');
@@ -2436,8 +2668,8 @@ function ZaviiWorkspace({
             setActiveOpportunity(opp);
             setView('browse-opportunities');
           }}
-          onOpenLogin={() => openAuthExperience('login', 'guest-home')}
-          onOpenSignUp={() => openAuthExperience('signup-intent', 'guest-home')}
+          onOpenLogin={() => openBusinessLogin('guest-home')}
+          onOpenSignUp={() => setView('business-onboarding')}
           onOpenAdmin={() => setView('admin-dashboard')}
         />
         {sharedModals}
@@ -2760,6 +2992,9 @@ function ZaviiWorkspace({
               setActiveOpportunity(null);
               handleAgentTabSelect('my-offers');
             }}
+            onInspectBusinessProfile={(businessName) =>
+              handleInspectBusinessProfile(businessName)
+            }
           />
         )}
 
@@ -2772,6 +3007,10 @@ function ZaviiWorkspace({
 
             {/* Desktop Hero Headline */}
             <div className="hidden lg:block mb-5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#0E7A50] mb-1">
+                Business Account ·{' '}
+                {classificationDisplayLabel(session?.businessProfile?.classification)}
+              </div>
               <h1 className="text-[31px] font-semibold tracking-[-0.025em] text-[#0F1633] leading-tight">
                 Find a car. Earn your fee.
               </h1>
@@ -3176,6 +3415,9 @@ function ZaviiWorkspace({
               handleAgentTabSelect('connections');
               setSelectedConnectionId(conn.id);
             }}
+            onInspectBusinessProfile={(businessName) =>
+              handleInspectBusinessProfile(businessName)
+            }
             onBackToOpportunities={() => handleAgentTabSelect('opportunities')}
           />
         )}
@@ -3227,6 +3469,15 @@ function ZaviiWorkspace({
           <ProfileHub
             key={`${session.role}:${session.email || session.fullName}`}
             session={session}
+            profile={businessProfileState || undefined}
+            onUpdateProfile={(patch) =>
+              setBusinessProfileState((prev) =>
+                prev ? { ...prev, ...patch } : prev
+              )
+            }
+            offers={offers}
+            connections={connections}
+            onOpenPublicProfilePreview={handleOpenOwnPublicProfilePreview}
             credits={credits}
             requestedSection={requestedAgentProfileSection}
             onAddCredits={(amount) => setCredits((c) => c + amount)}
@@ -3315,39 +3566,14 @@ function ZaviiWorkspace({
 
       {showSignInModal && (
         <SignInModal
-          onSignedIn={(email, provider = 'google') => {
-            setSignedInContact(email);
-            setSession((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    isAuthenticated: true,
-                    authProvider: provider,
-                    emailVerified: true,
-                    email,
-                  }
-                : {
-                    isAuthenticated: true,
-                    role: 'agent',
-                    interests: ['agent'],
-                    authProvider: provider,
-                    emailVerified: true,
-                    isNewUser: false,
-                    fullName: 'Chanda Mwansa',
-                    email,
-                    phone: '+260 97 555 0101',
-                    phoneVerificationStatus: 'verified',
-                    phoneUpdatedAt: '14 Oct 2025',
-                    city: 'Lusaka',
-                    preferredContact: 'WhatsApp',
-                    businessName: 'Mwansa Auto Connect',
-                    agentStatus: 'approved',
-                    accountStatus: 'active',
-                    profileCompleted: true,
-                  }
-            );
+          onSignedIn={(email) => {
+            const nextSession = buildMockSession('returning-business-agent', {
+              email,
+            });
+            setSignedInContact(nextSession.businessName || email);
+            setSession(nextSession);
           }}
-          onStartSignUp={() => openAuthExperience('signup-intent')}
+          onStartSignUp={() => setView('business-onboarding')}
           onClose={() => setShowSignInModal(false)}
         />
       )}
