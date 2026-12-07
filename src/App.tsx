@@ -1297,6 +1297,21 @@ function ZaviiWorkspace({
     }
   };
 
+  const ownPublicBusinessProfile = useMemo(
+    () =>
+      session?.isAuthenticated &&
+      isPublicProfileEligible(session.accountType) &&
+      businessProfileState
+        ? buildOwnPublicBusinessProfile(
+            session,
+            businessProfileState,
+            offers,
+            connections
+          )
+        : null,
+    [session, businessProfileState, offers, connections]
+  );
+
   const submittedRequestIds = useMemo(
     () => new Set(offers.map((o) => o.requestId)),
     [offers]
@@ -1315,6 +1330,8 @@ function ZaviiWorkspace({
     proposedFee: string;
     message: string;
   }): AgentOffer => {
+    const submittingBizName =
+      session?.businessName || session?.fullName || 'Mwansa Auto Connect';
     const newOffer: AgentOffer = {
       id: `off-${Date.now()}`,
       refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
@@ -1330,7 +1347,10 @@ function ZaviiWorkspace({
       commissionPayer: opportunity.direction === 'seller' ? 'Seller' : 'Buyer',
       message,
       requesterName: opportunity.requesterName || 'Verified Member',
+      requesterAccountType: opportunity.requesterAccountType || 'PERSONAL',
+      requesterBusinessName: opportunity.requesterBusinessName,
       requesterPhone: opportunity.requesterPhone || '+260 97 555 0148',
+      submittingBusinessName: submittingBizName,
       status: 'Pending',
       awaitingActionFrom: 'requester',
       submittedAt: 'Just now',
@@ -1391,7 +1411,12 @@ function ZaviiWorkspace({
                   id: `neg-init-${Date.now()}`,
                   round: 1,
                   actor: 'agent',
-                  actorName: 'Mwansa Auto Connect (You)',
+                  actorName: `${
+                    session?.businessName ||
+                    o.submittingBusinessName ||
+                    session?.fullName ||
+                    'Mwansa Auto Connect'
+                  } (You)`,
                   submittedAt: o.submittedAt || 'Earlier',
                   proposedPrice: o.proposedPrice || 'Agreed budget',
                   proposedCommission: o.proposedFee,
@@ -1406,7 +1431,12 @@ function ZaviiWorkspace({
           id: `neg-${Date.now()}`,
           round: baseHistory.length + 1,
           actor: 'agent',
-          actorName: 'Mwansa Auto Connect (You)',
+          actorName: `${
+            session?.businessName ||
+            o.submittingBusinessName ||
+            session?.fullName ||
+            'Mwansa Auto Connect'
+          } (You)`,
           submittedAt: 'Just now',
           proposedPrice: payload.proposedPrice,
           proposedCommission: payload.proposedCommission,
@@ -1445,7 +1475,12 @@ function ZaviiWorkspace({
                   id: `neg-${Date.now()}`,
                   round: 1,
                   actor: 'agent' as const,
-                  actorName: 'Mwansa Auto Connect (You)',
+                  actorName: `${
+                    session?.businessName ||
+                    o.submittingBusinessName ||
+                    session?.fullName ||
+                    'Mwansa Auto Connect'
+                  } (You)`,
                   submittedAt: o.submittedAt,
                   proposedPrice: o.proposedPrice || 'Agreed budget',
                   proposedCommission: o.proposedFee,
@@ -1470,6 +1505,8 @@ function ZaviiWorkspace({
       title: offer.requestTitle,
       direction: offer.direction,
       partyName: offer.requesterName || 'Verified Member',
+      partyAccountType: offer.requesterAccountType || 'PERSONAL',
+      partyBusinessName: offer.requesterBusinessName,
       partyMemberSince: 'Member since 2025',
       phone: offer.requesterPhone || '+260 97 555 0148',
       location: offer.location,
@@ -2995,6 +3032,7 @@ function ZaviiWorkspace({
             onInspectBusinessProfile={(businessName) =>
               handleInspectBusinessProfile(businessName)
             }
+            submittingBusinessProfile={ownPublicBusinessProfile}
           />
         )}
 
@@ -3418,6 +3456,7 @@ function ZaviiWorkspace({
             onInspectBusinessProfile={(businessName) =>
               handleInspectBusinessProfile(businessName)
             }
+            currentBusinessName={session?.businessName || session?.fullName}
             onBackToOpportunities={() => handleAgentTabSelect('opportunities')}
           />
         )}
@@ -3436,6 +3475,9 @@ function ZaviiWorkspace({
             onMarkVehicleCompleted={handleMarkVehicleCompleted}
             onReportIssue={handleReportConnectionIssue}
             onCancelConnection={handleCancelConnection}
+            onViewPartyProfile={(partyName) =>
+              handleInspectBusinessProfile(partyName)
+            }
             onBackToOpportunities={() => handleAgentTabSelect('opportunities')}
           />
         )}

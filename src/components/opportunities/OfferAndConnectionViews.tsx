@@ -40,6 +40,7 @@ import {
   UnavailableContentCard,
 } from '../feedback/StatePrimitives';
 import { resolvePublicBusinessProfileByName } from '../../data/businessProfiles';
+import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
 
 const OFFER_STATUS_FILTERS: ('All' | OfferStatus)[] = [
   'All',
@@ -113,6 +114,7 @@ interface MyOffersWorkspaceProps {
   onOpenConnectionDetails: (connection: AgentConnection) => void;
   onBackToOpportunities: () => void;
   onInspectBusinessProfile?: (businessName: string) => void;
+  currentBusinessName?: string;
 }
 
 export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
@@ -131,6 +133,7 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
   onOpenConnectionDetails,
   onBackToOpportunities,
   onInspectBusinessProfile,
+  currentBusinessName,
 }) => {
   const [filter, setFilter] = useState<'All' | OfferStatus>('All');
   const [uncontrolledOfferId, setUncontrolledOfferId] = useState<string | null>(
@@ -240,7 +243,10 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
             'Upon completion of vehicle sale and handover',
           requesterName: liveOffer.requesterName || 'Verified Member',
           requesterPhone: liveOffer.requesterPhone,
-          agentName: 'Mwansa Auto Connect',
+          agentName:
+            liveOffer.submittingBusinessName ||
+            currentBusinessName ||
+            'Mwansa Auto Connect',
           actorRole: 'agent',
           direction: liveOffer.direction,
         },
@@ -250,9 +256,12 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
         }
       );
 
-    const businessRequesterProfile = resolvePublicBusinessProfileByName(
-      liveOffer.requesterName
-    );
+    const isBusinessRequester = liveOffer.requesterAccountType === 'BUSINESS';
+    const businessRequesterProfile = isBusinessRequester
+      ? resolvePublicBusinessProfileByName(
+          liveOffer.requesterBusinessName || liveOffer.requesterName
+        )
+      : null;
 
     return (
       <OfferDetailsAndNegotiation
@@ -545,56 +554,81 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
 
         {/* Connection Summary Card */}
         <div className="bg-white rounded-[22px] border border-[#E7EAF2] p-5 sm:p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
-                {activeConnection.partyName.slice(0, 1)}
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  {viewerRole === 'consumer' && onViewPartyProfile ? (
-                    <button
-                      type="button"
-                      onClick={() => onViewPartyProfile(activeConnection.partyName)}
-                      className="text-[14px] font-semibold text-[#0F1633] hover:text-[#118C5B] hover:underline truncate cursor-pointer text-left"
-                    >
-                      {activeConnection.partyName}
-                    </button>
-                  ) : (
-                    <span className="text-[14px] font-semibold text-[#0F1633] truncate">
-                      {activeConnection.partyName}
-                    </span>
-                  )}
-                  {viewerRole === 'consumer' && (
-                    <ShieldCheck className="w-4 h-4 text-[#118C5B] shrink-0" />
-                  )}
-                </div>
-                <div className="text-[12px] text-[#6E758A] truncate">
-                  {viewerRole === 'consumer'
-                    ? 'Business Account'
-                    : activeConnection.direction === 'seller'
-                    ? 'Private Personal Account · Seller'
-                    : 'Private Personal Account · Buyer'}{' '}
-                  · {activeConnection.location}
-                </div>
-              </div>
-            </div>
+          {(() => {
+            const isBusinessParty =
+              activeConnection.partyAccountType === 'BUSINESS' ||
+              (viewerRole === 'consumer' &&
+                activeConnection.partyAccountType !== 'PERSONAL');
+            const partyBusinessProfile = isBusinessParty
+              ? resolvePublicBusinessProfileByName(
+                  activeConnection.partyBusinessName || activeConnection.partyName
+                )
+              : null;
 
-            <div className="flex items-center gap-2.5">
-              {viewerRole === 'consumer' && onViewPartyProfile && (
-                <button
-                  type="button"
-                  onClick={() => onViewPartyProfile(activeConnection.partyName)}
-                  className="px-3 py-1 rounded-full border border-[#DCE0EE] hover:border-[#0F1633] text-[11.5px] font-semibold text-[#0F1633] cursor-pointer"
-                >
-                  Business profile
-                </button>
-              )}
-              <span className="text-[11px] font-medium text-[#118C5B]">
-                {activeConnection.confirmationState}
-              </span>
-            </div>
-          </div>
+            if (
+              partyBusinessProfile &&
+              partyBusinessProfile.accountType === 'BUSINESS'
+            ) {
+              return (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6E758A]">
+                      {viewerRole === 'consumer'
+                        ? 'Connected business'
+                        : activeConnection.direction === 'seller'
+                        ? 'Business seller'
+                        : 'Business buyer'}
+                    </span>
+                    <span className="text-[11px] font-medium text-[#118C5B]">
+                      {activeConnection.confirmationState}
+                    </span>
+                  </div>
+                  <ExpandableBusinessProfile
+                    profile={partyBusinessProfile}
+                    isBusinessAccount
+                    roleContextLabel={
+                      viewerRole === 'consumer'
+                        ? 'Business Account'
+                        : activeConnection.direction === 'seller'
+                        ? 'Seller'
+                        : 'Buyer'
+                    }
+                    onViewFullProfile={(profile) =>
+                      onViewPartyProfile?.(profile.businessName)
+                    }
+                  />
+                </div>
+              );
+            }
+
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-full bg-[#0F1633] text-white flex items-center justify-center text-[13px] font-semibold shrink-0">
+                    {activeConnection.partyName.slice(0, 1)}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[14px] font-semibold text-[#0F1633] truncate">
+                        {activeConnection.partyName}
+                      </span>
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#118C5B] shrink-0" />
+                    </div>
+                    <div className="text-[12px] text-[#6E758A] truncate">
+                      {activeConnection.direction === 'seller'
+                        ? 'Private Personal Account · Seller'
+                        : 'Private Personal Account · Buyer'}{' '}
+                      · {activeConnection.location}
+                    </div>
+                  </div>
+                </div>
+
+                <span className="text-[11px] font-medium text-[#118C5B]">
+                  {activeConnection.confirmationState}
+                </span>
+              </div>
+            );
+          })()}
 
           {activeConnection.vehicleSummary && (
             <div className="text-[13px] text-[#0F1633] font-medium bg-[#F8F9FC] rounded-[12px] px-3.5 py-2.5">

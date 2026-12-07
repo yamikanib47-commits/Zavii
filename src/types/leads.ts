@@ -153,6 +153,9 @@ export interface AgentOffer {
   message?: string;
   requesterName?: string;
   requesterPhone?: string;
+  requesterAccountType?: AccountType;
+  requesterBusinessName?: string;
+  submittingBusinessName?: string;
   status: OfferStatus;
   awaitingActionFrom?: 'requester' | 'agent';
   submittedAt: string;
@@ -172,6 +175,8 @@ export interface AgentConnection {
   title: string;
   direction: 'buyer' | 'seller';
   partyName: string;
+  partyAccountType?: AccountType;
+  partyBusinessName?: string;
   partyMemberSince?: string;
   phone: string;
   location: string;

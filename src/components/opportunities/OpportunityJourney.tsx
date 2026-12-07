@@ -16,6 +16,7 @@ import {
   AgentApprovalStatus,
   AgentOffer,
   OpportunityRequest,
+  PublicBusinessProfileData,
   SourcingMethod,
 } from '../../types/leads';
 import {
@@ -62,6 +63,7 @@ interface OpportunityJourneyProps {
   onGoToMyOffers: () => void;
   onRequireAuthForOffer?: () => void;
   onInspectBusinessProfile?: (businessName: string) => void;
+  submittingBusinessProfile?: PublicBusinessProfileData | null;
 }
 
 export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
@@ -78,6 +80,7 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
   onGoToMyOffers,
   onRequireAuthForOffer,
   onInspectBusinessProfile,
+  submittingBusinessProfile,
 }) => {
   const isSeller = opportunity.direction === 'seller';
   const [stage, setStage] = useState<JourneyStage>('details');
@@ -268,6 +271,24 @@ export const OpportunityJourney: React.FC<OpportunityJourneyProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Submitting Business Context */}
+        {submittingBusinessProfile &&
+          submittingBusinessProfile.accountType === 'BUSINESS' && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#6E758A] px-1">
+                Submitting offer as
+              </div>
+              <ExpandableBusinessProfile
+                profile={submittingBusinessProfile}
+                isBusinessAccount
+                roleContextLabel="Your business"
+                onViewFullProfile={(profile) =>
+                  onInspectBusinessProfile?.(profile.businessName)
+                }
+              />
+            </div>
+          )}
 
         {/* Form */}
         <form

@@ -1054,7 +1054,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             viewerRole="requester"
             hasConnection={connections.length > 0}
             accountStatus={session.accountStatus || 'active'}
-            counterpartyIsBusiness
+            counterpartyIsBusiness={Boolean(
+              resolvePublicBusinessProfileByName(activeOfferDetail.agentName)
+            )}
             counterpartyProfile={resolvePublicBusinessProfileByName(
               activeOfferDetail.agentName
             )}

@@ -1668,5 +1668,13 @@ export function resolvePublicBusinessProfileByName(
     return buildOwnPublicBusinessProfile(session, ownProfile, offers, connections);
   }
 
-  return PUBLIC_BUSINESS_DIRECTORY[key] || null;
+  return (
+    PUBLIC_BUSINESS_DIRECTORY[key] ||
+    Object.values(PUBLIC_BUSINESS_DIRECTORY).find(
+      (entry) =>
+        entry.businessName.trim().toLowerCase() === key ||
+        entry.displayName.trim().toLowerCase() === key
+    ) ||
+    null
+  );
 }
