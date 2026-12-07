@@ -168,31 +168,48 @@ export const OfferAgreementModal: React.FC<OfferAgreementModalProps> = ({
             </div>
           </div>
 
-          {/* Commercial & Commission Terms */}
-          <div className="rounded-[16px] border border-[#DCE0EE] bg-white p-4 space-y-2.5 text-[13px]">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[#6E758A]">Proposed vehicle price</span>
-              <span className="font-bold text-[#0F1633] tabular-nums">
-                {context.proposedPrice}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[#6E758A]">Agreed commission</span>
-              <span className="font-bold text-[#118C5B] tabular-nums">
-                {context.agreedCommission}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F0F2F7]">
-              <span className="text-[#6E758A]">Responsible for payment</span>
-              <span className="font-semibold text-[#0F1633]">{context.commissionPayer}</span>
-            </div>
-            <div className="flex items-start justify-between gap-3">
-              <span className="text-[#6E758A] shrink-0">When payable</span>
-              <span className="font-medium text-[#0F1633] text-right">
-                {context.commissionPayableWhen}
-              </span>
-            </div>
-          </div>
+          {/* Commercial & Compensation Terms */}
+          {(() => {
+            const compLabel = context.agreedCommission || 'Not specified';
+            const hasSpecifiedCompensation =
+              compLabel !== 'Not specified' && compLabel !== 'None';
+            return (
+              <div className="rounded-[16px] border border-[#DCE0EE] bg-white p-4 space-y-2.5 text-[13px]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[#6E758A]">Proposed vehicle price</span>
+                  <span className="font-bold text-[#0F1633] tabular-nums">
+                    {context.proposedPrice}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[#6E758A]">Proposed compensation</span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      hasSpecifiedCompensation ? 'text-[#118C5B]' : 'text-[#6E758A]'
+                    }`}
+                  >
+                    {compLabel}
+                  </span>
+                </div>
+                {hasSpecifiedCompensation && (
+                  <>
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F0F2F7]">
+                      <span className="text-[#6E758A]">Paid by</span>
+                      <span className="font-semibold text-[#0F1633]">
+                        {context.commissionPayer || 'To be agreed'}
+                      </span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-[#6E758A] shrink-0">When payable</span>
+                      <span className="font-medium text-[#0F1633] text-right">
+                        {context.commissionPayableWhen || 'To be agreed'}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Separate Participant Recording Note */}
           <div className="rounded-[12px] bg-[#E8FAF3]/80 px-3.5 py-2.5 text-[11.5px] text-[#35444C] flex items-start gap-2">

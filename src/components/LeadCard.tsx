@@ -253,6 +253,14 @@ export const LeadCard: React.FC<LeadCardProps> = ({
   const status = opportunity.status || 'Active';
   const isInactive = status !== 'Active';
 
+  const badgeFeeLabel =
+    opportunity.feeDisplay === 'Not specified' ||
+    opportunity.feeDisplay === 'None'
+      ? 'Open terms'
+      : opportunity.feeDisplay === 'Negotiable'
+      ? 'Negotiable'
+      : `${opportunity.feeDisplay} fee`;
+
   return (
     <UniformRequestCard
       title={opportunity.title}
@@ -261,7 +269,7 @@ export const LeadCard: React.FC<LeadCardProps> = ({
           ? status
           : opportunity.approachingExpiry
           ? 'Expiring soon'
-          : `${opportunity.feeDisplay} fee`
+          : badgeFeeLabel
       }
       badgeHighlight={!isInactive && !opportunity.approachingExpiry}
       headerAction={
@@ -299,7 +307,7 @@ export const LeadCard: React.FC<LeadCardProps> = ({
       }
       centerLabel={isInactive ? 'Status' : isSeller ? 'To sell' : 'To source'}
       rightPrimary={opportunity.feeDisplay}
-      rightLabel="Commission"
+      rightLabel="Compensation"
       rightSecondary={opportunity.termsSummary}
       verified
       verifiedLabel="Verified"

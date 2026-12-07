@@ -35,7 +35,15 @@ import {
   NotificationCentre,
   UnavailableDestinationNotice,
 } from './notifications/NotificationCentre';
-import { ConnectionsWorkspace } from './opportunities/OfferAndConnectionViews';
+import {
+  ConnectionCompensationAction,
+  ConnectionsWorkspace,
+} from './opportunities/OfferAndConnectionViews';
+import {
+  formatCompensationValue,
+  formatConditionLabel,
+  formatPaidByLabel,
+} from './common/OpportunityTermsFields';
 import {
   AccessRestrictionBanner,
   CardListSkeleton,
@@ -68,6 +76,10 @@ interface ConsumerDashboardProps {
   onCloseRequest: (reqId: string) => void;
   onDeleteRequest: (reqId: string) => void;
   onUpdateMilestone: (connId: string, milestone: ConnectionMilestone) => void;
+  onUpdateConnectionCompensation?: (
+    connId: string,
+    payload: ConnectionCompensationAction
+  ) => void;
   onCompleteTransaction: (connId: string) => void;
   onReportConnectionIssue?: (connId: string, reason: string) => void;
   onCancelConnection: (connId: string) => void;
@@ -146,6 +158,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   onCloseRequest,
   onDeleteRequest,
   onUpdateMilestone,
+  onUpdateConnectionCompensation,
   onCompleteTransaction,
   onReportConnectionIssue,
   onCancelConnection,
@@ -462,6 +475,19 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
   }, [offerRequestFilterId, requests]);
 
   const triggerOfferAgreement = (offer: ConsumerOffer) => {
+    const compValue = offer.compensation
+      ? formatCompensationValue(offer.compensation)
+      : offer.proposedFee || 'Not specified';
+    const payerText = offer.compensation?.paidBy
+      ? formatPaidByLabel(offer.compensation.paidBy, offer.compensation.paidByCustom)
+      : offer.commissionPayer || 'To be agreed';
+    const whenText = offer.compensation?.condition
+      ? formatConditionLabel(
+          offer.compensation.condition,
+          offer.compensation.conditionCustom
+        )
+      : offer.terms || 'To be agreed';
+
     openOfferAgreement(
       {
         offerId: offer.id,
@@ -470,12 +496,9 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
         requestDetails: offer.summary,
         location: offer.location,
         proposedPrice: offer.vehicleOrPlanPrice,
-        agreedCommission: offer.proposedFee,
-        commissionPayer:
-          offer.commissionPayer ||
-          (offer.direction === 'seller' ? 'Seller' : 'Buyer'),
-        commissionPayableWhen:
-          offer.terms || 'Upon completion of vehicle sale and handover',
+        agreedCommission: compValue,
+        commissionPayer: payerText,
+        commissionPayableWhen: whenText,
         requesterName:
           session.fullName ||
           (offer.direction === 'seller' ? 'Verified Seller' : 'Verified Buyer'),
@@ -497,8 +520,8 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
           summarySubtitle: `${offer.title} · ${offer.location}`,
           details: [
             {
-              label: 'Agreed commission',
-              value: offer.proposedFee,
+              label: 'Compensation',
+              value: compValue,
               highlight: true,
             },
             { label: 'Phone', value: offer.agentPhone },
@@ -1034,12 +1057,14 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                 summary: activeOfferDetail.summary,
                 sourcingMethod: activeOfferDetail.sourcingMethod,
                 proposedPrice: activeOfferDetail.vehicleOrPlanPrice,
-                proposedCommission: activeOfferDetail.proposedFee,
-                commissionPayer:
-                  activeOfferDetail.commissionPayer ||
-                  (activeOfferDetail.direction === 'seller'
-                    ? 'Seller'
-                    : 'Buyer'),
+                proposedCommission: activeOfferDetail.compensation
+                  ? formatCompensationValue(activeOfferDetail.compensation)
+                  : activeOfferDetail.proposedFee || 'Not specified',
+                commissionPayer: activeOfferDetail.commissionPayer,
+                representation: activeOfferDetail.representation,
+                vehicleOwnership: activeOfferDetail.vehicleOwnership,
+                compensation: activeOfferDetail.compensation,
+                compensationStatus: activeOfferDetail.compensationStatus,
                 terms: activeOfferDetail.terms,
                 timeline: activeOfferDetail.timeline,
                 submittedAt: activeOfferDetail.submittedAt || 'Recently',
@@ -1204,9 +1229,11 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-[#6E758A]">Fee</span>
+                        <span className="text-[#6E758A]">Compensation</span>
                         <span className="font-semibold tabular-nums">
-                          {co.proposedFee}
+                          {co.compensation
+                            ? formatCompensationValue(co.compensation)
+                            : co.proposedFee || 'Not specified'}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -1283,12 +1310,23 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
                           ? `${offer.negotiationHistory.length} rounds`
                           : 'Turnaround'
                       }
-                      rightPrimary={offer.proposedFee}
-                      rightLabel="Commission"
+                      rightPrimary={
+                        offer.compensation
+                          ? formatCompensationValue(offer.compensation)
+                          : offer.proposedFee || 'Not specified'
+                      }
+                      rightLabel="Compensation"
                       rightSecondary={
-                        offer.commissionPayer
+                        offer.compensation?.paidBy
+                          ? `Paid by ${formatPaidByLabel(
+                              offer.compensation.paidBy,
+                              offer.compensation.paidByCustom
+                            )}`
+                          : offer.commissionPayer
                           ? `Paid by ${offer.commissionPayer}`
-                          : 'On completion'
+                          : offer.compensation?.type === 'none'
+                          ? 'No fee proposed'
+                          : 'To be agreed'
                       }
                       verified
                       verifiedLabel="Verified"
@@ -1355,6 +1393,7 @@ export const ConsumerDashboard: React.FC<ConsumerDashboardProps> = ({
             }}
             onSelectConnection={setSelectedConnectionId}
             onUpdateMilestone={onUpdateMilestone}
+            onUpdateConnectionCompensation={onUpdateConnectionCompensation}
             onMarkVehicleCompleted={onCompleteTransaction}
             onReportIssue={(connId, reason) =>
               onReportConnectionIssue?.(connId, reason)

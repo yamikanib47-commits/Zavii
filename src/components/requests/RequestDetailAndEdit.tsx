@@ -17,9 +17,12 @@ import {
 } from 'lucide-react';
 import {
   CarCategory,
+  CompensationProposal,
   ConsumerOffer,
   ConsumerRequest,
+  RepresentationDetails,
   RequestLifecycleStatus,
+  VehicleOwnershipDetails,
   ZambianCity,
 } from '../../types/leads';
 import { ZAMBIAN_CITIES } from '../../data/leads';
@@ -27,6 +30,15 @@ import { useActionFeedback } from '../feedback/ActionFeedback';
 import { InlineErrorAlert } from '../feedback/StatePrimitives';
 import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
 import { resolvePublicBusinessProfileByName } from '../../data/businessProfiles';
+import {
+  CompensationSection,
+  OpportunityTermsSummary,
+  RepresentationSection,
+  VehicleOwnershipSection,
+  validateCompensation,
+  validateRepresentation,
+  validateVehicleOwnership,
+} from '../common/OpportunityTermsFields';
 
 const BUYER_CATEGORIES: { id: Exclude<CarCategory, 'all'>; label: string }[] = [
   { id: 'sedan', label: 'Saloon / Sedan' },
@@ -191,6 +203,16 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
     request.timeframeDays > 0 ? request.timeframeDays : 7
   );
   const [notes, setNotes] = useState(request.notes);
+  const [representation, setRepresentation] = useState<RepresentationDetails>(
+    request.representation || { representing: 'me' }
+  );
+  const [vehicleOwnership, setVehicleOwnership] =
+    useState<VehicleOwnershipDetails>(
+      request.vehicleOwnership || { belongsTo: 'me', source: 'owner' }
+    );
+  const [compensation, setCompensation] = useState<
+    CompensationProposal | undefined
+  >(request.compensation);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
@@ -210,6 +232,14 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
       area !== request.area ||
       notes !== request.notes ||
       timeframeDays !== initialTimeframe ||
+      JSON.stringify(representation) !==
+        JSON.stringify(request.representation || { representing: 'me' }) ||
+      (isSeller &&
+        JSON.stringify(vehicleOwnership) !==
+          JSON.stringify(
+            request.vehicleOwnership || { belongsTo: 'me', source: 'owner' }
+          )) ||
+      JSON.stringify(compensation) !== JSON.stringify(request.compensation) ||
       (isSeller &&
         (priceFlexibility !== (request.priceFlexibility || 'Negotiable') ||
           condition !== (request.condition || 'Good')))
@@ -219,6 +249,7 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
     category,
     city,
     colour,
+    compensation,
     condition,
     fuel,
     isSeller,
@@ -227,9 +258,11 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
     notes,
     priceDigits,
     priceFlexibility,
+    representation,
     request,
     timeframeDays,
     transmission,
+    vehicleOwnership,
     yearFrom,
   ]);
 
@@ -250,6 +283,23 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
     }
     if (!numericBudget || numericBudget < 5000) {
       setError('Enter a valid amount in Kwacha.');
+      return;
+    }
+    const repErr = validateRepresentation(representation);
+    if (repErr) {
+      setError(repErr);
+      return;
+    }
+    if (isSeller) {
+      const ownErr = validateVehicleOwnership(vehicleOwnership);
+      if (ownErr) {
+        setError(ownErr);
+        return;
+      }
+    }
+    const compErr = validateCompensation(compensation);
+    if (compErr) {
+      setError(compErr);
       return;
     }
 
@@ -302,6 +352,9 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
       expiresAtLabel: nextExpiryLabel,
       approachingExpiry:
         request.status === 'Active' && nextRemainingHours > 0 && nextRemainingHours <= 48,
+      representation,
+      vehicleOwnership: isSeller ? vehicleOwnership : undefined,
+      compensation,
       notes: notes.trim(),
       updatedAt: 'Updated just now',
     });
@@ -640,6 +693,43 @@ export const RequestEditForm: React.FC<RequestEditFormProps> = ({
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Include key details for agents..."
               className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#DCE0EE] text-[13px] text-[#0F1633] focus:outline-none focus:border-[#0F1633]"
+            />
+          </div>
+
+          <div className="sm:col-span-2 pt-2 border-t border-[#F0F2F7] space-y-4">
+            <RepresentationSection
+              value={representation}
+              onChange={(rep) => {
+                setRepresentation(rep);
+                if (error) setError(null);
+              }}
+              compact
+            />
+
+            {isSeller && (
+              <VehicleOwnershipSection
+                value={vehicleOwnership}
+                onChange={(own) => {
+                  setVehicleOwnership(own);
+                  if (error) setError(null);
+                }}
+              />
+            )}
+
+            <CompensationSection
+              value={compensation}
+              onChange={(comp) => {
+                setCompensation(comp);
+                if (error) setError(null);
+              }}
+              defaultExpanded={Boolean(
+                request.compensation && request.compensation.type !== 'none'
+              )}
+              contextHint={
+                isSeller
+                  ? 'Optional — propose compensation if working with an agent, or leave unspecified.'
+                  : 'Optional — leave unspecified or propose who pays.'
+              }
             />
           </div>
         </div>
@@ -1033,6 +1123,13 @@ export const RequestDetailView: React.FC<RequestDetailViewProps> = ({
             </p>
           </div>
         )}
+
+        <OpportunityTermsSummary
+          representation={request.representation || { representing: 'me' }}
+          vehicleOwnership={request.vehicleOwnership}
+          compensation={request.compensation}
+          showCompensation
+        />
       </div>
 
       {/* Linked Offers Card */}

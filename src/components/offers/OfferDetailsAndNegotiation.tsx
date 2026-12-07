@@ -12,11 +12,15 @@ import {
 import {
   AccountRestrictionStatus,
   CommissionPayer,
+  CompensationAgreementStatus,
+  CompensationProposal,
   ConsumerOfferStatus,
   NegotiationEntry,
   OfferStatus,
   PublicBusinessProfileData,
+  RepresentationDetails,
   SourcingMethod,
+  VehicleOwnershipDetails,
 } from '../../types/leads';
 import { SubscriptionStatus } from '../wallet/walletTypes';
 import { useActionFeedback } from '../feedback/ActionFeedback';
@@ -25,6 +29,17 @@ import {
   InlineErrorAlert,
 } from '../feedback/StatePrimitives';
 import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
+import {
+  CompensationSection,
+  OpportunityTermsSummary,
+  formatCompensationValue,
+  formatConditionLabel,
+  formatPaidByLabel,
+  getCompensationStatus,
+  mapLegacyPayerToPaidBy,
+  mapPaidByToLegacyPayer,
+  validateCompensation,
+} from '../common/OpportunityTermsFields';
 
 export type UnifiedOfferStatus = OfferStatus | ConsumerOfferStatus;
 
@@ -42,6 +57,10 @@ export interface OfferDetailModel {
   proposedPrice: string;
   proposedCommission: string;
   commissionPayer?: CommissionPayer;
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
+  compensationStatus?: CompensationAgreementStatus;
   terms?: string;
   timeline?: string;
   submittedAt: string;
@@ -57,7 +76,8 @@ export interface OfferDetailModel {
 export interface CounterofferPayload {
   proposedPrice: string;
   proposedCommission: string;
-  commissionPayer: CommissionPayer;
+  commissionPayer?: CommissionPayer;
+  compensation?: CompensationProposal;
   message: string;
 }
 
@@ -146,15 +166,45 @@ export const OfferDetailsAndNegotiation: React.FC<
   const cannotFinalizeAgentConnection =
     isAccountBlocked || isZeroCredits || isInactiveMembership;
 
+  const buildInitialCounterComp = (): CompensationProposal | undefined => {
+    if (offer.compensation) return offer.compensation;
+    const raw = (offer.proposedCommission || '').trim();
+    if (!raw || raw === 'Not specified' || raw === 'None') {
+      return { type: 'none' };
+    }
+    if (raw.toLowerCase().includes('negotiable')) {
+      return {
+        type: 'negotiable',
+        paidBy: mapLegacyPayerToPaidBy(offer.commissionPayer),
+        condition: 'on_completed_sale',
+      };
+    }
+    if (raw.includes('%')) {
+      return {
+        type: 'commission',
+        percentage: raw.replace(/[^0-9.]/g, ''),
+        paidBy: mapLegacyPayerToPaidBy(offer.commissionPayer),
+        condition: 'on_completed_sale',
+      };
+    }
+    const digits = parseDigits(raw);
+    if (digits) {
+      return {
+        type: 'fixed_fee',
+        fixedAmount: digits,
+        paidBy: mapLegacyPayerToPaidBy(offer.commissionPayer),
+        condition: 'on_completed_sale',
+      };
+    }
+    return { type: 'none' };
+  };
+
   const [counterPriceDigits, setCounterPriceDigits] = useState(
     parseDigits(offer.proposedPrice)
   );
-  const [counterCommissionDigits, setCounterCommissionDigits] = useState(
-    parseDigits(offer.proposedCommission)
-  );
-  const [counterPayer, setCounterPayer] = useState<CommissionPayer>(
-    offer.commissionPayer || (offer.direction === 'seller' ? 'Seller' : 'Buyer')
-  );
+  const [counterComp, setCounterComp] = useState<
+    CompensationProposal | undefined
+  >(buildInitialCounterComp);
   const [counterMessage, setCounterMessage] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -190,16 +240,17 @@ export const OfferDetailsAndNegotiation: React.FC<
     history.length >= 2 && originalEntry && latestEntry;
 
   const previewRevisedPrice = formatZmw(counterPriceDigits) || offer.proposedPrice;
-  const previewRevisedCommission = counterCommissionDigits
-    ? formatZmw(counterCommissionDigits)
-    : offer.proposedCommission;
+  const previewRevisedCommission = counterComp
+    ? formatCompensationValue(counterComp)
+    : 'Not specified';
+  const previewPaidByLabel =
+    counterComp && counterComp.type !== 'none' && counterComp.paidBy
+      ? formatPaidByLabel(counterComp.paidBy, counterComp.paidByCustom)
+      : null;
 
   const openCounterEditor = () => {
     setCounterPriceDigits(parseDigits(offer.proposedPrice));
-    setCounterCommissionDigits(parseDigits(offer.proposedCommission));
-    setCounterPayer(
-      offer.commissionPayer || (offer.direction === 'seller' ? 'Seller' : 'Buyer')
-    );
+    setCounterComp(buildInitialCounterComp());
     setCounterMessage('');
     setFormError(null);
     setShowCounterForm(true);
@@ -208,30 +259,40 @@ export const OfferDetailsAndNegotiation: React.FC<
   const handleCounterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const numPrice = Number(counterPriceDigits);
-    const numComm = Number(counterCommissionDigits);
     if (!numPrice || numPrice < 1000) {
       setFormError('Enter a valid revised vehicle price in ZMW.');
       return;
     }
-    if (!numComm && !offer.proposedCommission.includes('%')) {
-      setFormError('Enter a valid revised commission amount in ZMW.');
+    const compErr = validateCompensation(counterComp);
+    if (compErr) {
+      setFormError(compErr);
       return;
     }
 
     const revisedPrice = formatZmw(counterPriceDigits);
-    const revisedCommission = counterCommissionDigits
-      ? formatZmw(counterCommissionDigits)
-      : offer.proposedCommission;
+    const revisedCommission = counterComp
+      ? formatCompensationValue(counterComp)
+      : 'Not specified';
+    const revisedPayer =
+      counterComp && counterComp.type !== 'none' && counterComp.paidBy
+        ? mapPaidByToLegacyPayer(counterComp.paidBy, offer.direction)
+        : undefined;
+    const paidByDisplay =
+      counterComp && counterComp.type !== 'none' && counterComp.paidBy
+        ? formatPaidByLabel(counterComp.paidBy, counterComp.paidByCustom)
+        : 'Not specified';
 
     setFormError(null);
     requestConfirmation({
       kind: 'counter-offer',
       title: 'Send new terms?',
-      description: `Your new price and fee will replace the current offer and notify ${offer.counterpartyName}.`,
+      description: `Your updated price and compensation proposal will notify ${offer.counterpartyName}.`,
       details: [
         { label: 'New price', value: revisedPrice },
-        { label: 'New fee', value: revisedCommission, highlight: true },
-        { label: 'Paid by', value: counterPayer },
+        { label: 'Compensation', value: revisedCommission, highlight: true },
+        ...(counterComp && counterComp.type !== 'none'
+          ? [{ label: 'Paid by', value: paidByDisplay }]
+          : []),
       ],
       primaryLabel: 'Confirm & Send',
       secondaryLabel: 'Keep Editing',
@@ -240,7 +301,8 @@ export const OfferDetailsAndNegotiation: React.FC<
         onSubmitCounteroffer({
           proposedPrice: revisedPrice,
           proposedCommission: revisedCommission,
-          commissionPayer: counterPayer,
+          commissionPayer: revisedPayer,
+          compensation: counterComp,
           message: counterMessage.trim(),
         });
         setShowCounterForm(false);
@@ -253,7 +315,10 @@ export const OfferDetailsAndNegotiation: React.FC<
             subtitle: `Your updated terms were sent to ${offer.counterpartyName}. Waiting for their reply.`,
             summaryLabel: 'Updated terms',
             summaryTitle: offer.requestTitle,
-            summarySubtitle: `${revisedPrice} · ${revisedCommission} (${counterPayer})`,
+            summarySubtitle:
+              counterComp && counterComp.type !== 'none'
+                ? `${revisedPrice} · ${revisedCommission} (${paidByDisplay})`
+                : `${revisedPrice} · ${revisedCommission}`,
             primaryLabel: 'Back to Offer Details',
             onPrimary: closeAll,
           },
@@ -357,7 +422,7 @@ export const OfferDetailsAndNegotiation: React.FC<
           <OfferStatusPill status={offer.status} />
         </div>
 
-        {/* Price & Commission */}
+        {/* Price & Compensation */}
         <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[#F8F9FC] border border-[#E7EAF2] p-4">
           <div>
             <span className="text-[11px] text-[#6E758A] block">
@@ -368,14 +433,30 @@ export const OfferDetailsAndNegotiation: React.FC<
             </span>
           </div>
           <div className="text-right">
-            <span className="text-[11px] text-[#6E758A] block">Commission</span>
-            <span className="text-[22px] font-semibold text-[#118C5B] tabular-nums">
-              {offer.proposedCommission}
+            <span className="text-[11px] text-[#6E758A] block">Compensation</span>
+            <span className="text-[20px] sm:text-[22px] font-semibold text-[#118C5B] tabular-nums">
+              {offer.compensation
+                ? formatCompensationValue(offer.compensation)
+                : offer.proposedCommission || 'Not specified'}
             </span>
-            {offer.commissionPayer && (
+            {offer.compensation && offer.compensation.type !== 'none' ? (
               <span className="text-[11px] font-medium text-[#6E758A] block">
-                Paid by {offer.commissionPayer}
+                {offer.compensation.paidBy
+                  ? `Paid by ${formatPaidByLabel(
+                      offer.compensation.paidBy,
+                      offer.compensation.paidByCustom
+                    )}`
+                  : 'Payer to be agreed'}{' '}
+                · {getCompensationStatus(offer.compensation, offer.compensationStatus)}
               </span>
+            ) : (
+              offer.commissionPayer &&
+              offer.proposedCommission !== 'Not specified' &&
+              offer.proposedCommission !== 'None' && (
+                <span className="text-[11px] font-medium text-[#6E758A] block">
+                  Paid by {offer.commissionPayer}
+                </span>
+              )
             )}
           </div>
         </div>
@@ -398,6 +479,17 @@ export const OfferDetailsAndNegotiation: React.FC<
               </dd>
             </div>
           )}
+          {offer.compensation && offer.compensation.type !== 'none' && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-[#6E758A]">Payment condition</dt>
+              <dd className="font-medium text-[#0F1633] text-right">
+                {formatConditionLabel(
+                  offer.compensation.condition,
+                  offer.compensation.conditionCustom
+                )}
+              </dd>
+            </div>
+          )}
           {offer.terms && (
             <div className="flex justify-between gap-4">
               <dt className="text-[#6E758A]">Fee terms</dt>
@@ -411,6 +503,14 @@ export const OfferDetailsAndNegotiation: React.FC<
             <dd className="font-medium text-[#0F1633]">{offer.submittedAt}</dd>
           </div>
         </dl>
+
+        <OpportunityTermsSummary
+          representation={offer.representation}
+          vehicleOwnership={offer.vehicleOwnership}
+          compensation={offer.compensation}
+          compensationStatus={offer.compensationStatus}
+          showCompensation={false}
+        />
 
         {(offer.summary || offer.message) && (
           <div className="rounded-[14px] bg-[#F8F9FC] p-3.5 text-[12.5px] text-[#4C5570] space-y-1">
@@ -563,82 +663,40 @@ export const OfferDetailsAndNegotiation: React.FC<
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label
-                htmlFor="counter-price"
-                className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
-              >
-                Revised vehicle price (ZMW)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#6E758A]">
-                  ZMW
-                </span>
-                <input
-                  id="counter-price"
-                  type="number"
-                  inputMode="numeric"
-                  value={counterPriceDigits}
-                  onChange={(e) => {
-                    setCounterPriceDigits(e.target.value);
-                    if (formError) setFormError(null);
-                  }}
-                  className="w-full h-11 pl-14 pr-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] font-semibold text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="counter-commission"
-                className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
-              >
-                Revised commission (ZMW)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#6E758A]">
-                  ZMW
-                </span>
-                <input
-                  id="counter-commission"
-                  type="number"
-                  inputMode="numeric"
-                  value={counterCommissionDigits}
-                  onChange={(e) => {
-                    setCounterCommissionDigits(e.target.value);
-                    if (formError) setFormError(null);
-                  }}
-                  className="w-full h-11 pl-14 pr-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] font-semibold text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
-                />
-              </div>
-            </div>
-          </div>
-
           <div>
-            <span className="block text-[12px] font-semibold text-[#0F1633] mb-1.5">
-              Who pays the commission
-            </span>
-            <div className="grid grid-cols-3 gap-2">
-              {(['Buyer', 'Seller', 'Shared / As agreed'] as CommissionPayer[]).map((payer) => {
-                const selected = counterPayer === payer;
-                return (
-                  <button
-                    key={payer}
-                    type="button"
-                    onClick={() => setCounterPayer(payer)}
-                    className={`min-h-[40px] px-2 rounded-[12px] border text-[12px] font-medium cursor-pointer transition-colors ${
-                      selected
-                        ? 'border-[#0F1633] bg-[#E8FAF3] text-[#0F1633] font-semibold'
-                        : 'border-[#DCE0EE] bg-white text-[#4C5570]'
-                    }`}
-                  >
-                    {payer === 'Shared / As agreed' ? 'Split / Shared' : payer}
-                  </button>
-                );
-              })}
+            <label
+              htmlFor="counter-price"
+              className="block text-[12px] font-semibold text-[#0F1633] mb-1.5"
+            >
+              Revised vehicle price (ZMW)
+            </label>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[12.5px] font-semibold text-[#6E758A]">
+                ZMW
+              </span>
+              <input
+                id="counter-price"
+                type="number"
+                inputMode="numeric"
+                value={counterPriceDigits}
+                onChange={(e) => {
+                  setCounterPriceDigits(e.target.value);
+                  if (formError) setFormError(null);
+                }}
+                className="w-full h-11 pl-14 pr-3.5 rounded-[12px] border border-[#DCE0EE] text-[13.5px] font-semibold text-[#0F1633] tabular-nums focus:outline-none focus:border-[#0F1633]"
+              />
             </div>
           </div>
+
+          <CompensationSection
+            value={counterComp}
+            onChange={(c) => {
+              setCounterComp(c);
+              if (formError) setFormError(null);
+            }}
+            defaultExpanded
+            contextHint="Propose commission %, fixed fee, negotiable, or none — and clarify who pays."
+          />
 
           <div>
             <label
@@ -678,7 +736,8 @@ export const OfferDetailsAndNegotiation: React.FC<
                 {previewRevisedPrice}
               </div>
               <div className="text-[#118C5B] font-medium tabular-nums">
-                Fee: {previewRevisedCommission} ({counterPayer})
+                {previewRevisedCommission}
+                {previewPaidByLabel ? ` (${previewPaidByLabel})` : ''}
               </div>
             </div>
           </div>

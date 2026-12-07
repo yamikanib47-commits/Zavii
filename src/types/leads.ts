@@ -51,6 +51,83 @@ export type RequestLifecycleStatus = 'Active' | 'Paused' | 'Closed' | 'Expired';
 
 export type CommissionPayer = 'Buyer' | 'Seller' | 'Shared / As agreed';
 
+export type RepresentingType = 'me' | 'someone_else' | 'business';
+
+export type PersonRelationshipCapacity =
+  | 'Agent'
+  | 'Representative'
+  | 'Family'
+  | 'Other';
+
+export type BusinessRepresentationCapacity =
+  | 'Employee'
+  | 'Agent'
+  | 'Representative'
+  | 'Other';
+
+export type RepresentationPermission = 'yes' | 'not_yet_confirmed';
+
+export interface RepresentationDetails {
+  representing: RepresentingType;
+  personName?: string;
+  relationship?: PersonRelationshipCapacity;
+  businessName?: string;
+  businessCapacity?: BusinessRepresentationCapacity;
+  permissionConfirmed?: RepresentationPermission;
+}
+
+export type VehicleOwnerType = 'me' | 'someone_else' | 'business_dealership';
+
+export type VehicleSourceType =
+  | 'owner'
+  | 'dealership'
+  | 'another_agent'
+  | 'other';
+
+export interface VehicleOwnershipDetails {
+  belongsTo: VehicleOwnerType;
+  ownerName?: string;
+  businessName?: string;
+  source: VehicleSourceType;
+}
+
+export type CompensationType = 'commission' | 'fixed_fee' | 'negotiable' | 'none';
+
+export type CompensationPayer =
+  | 'owner_seller'
+  | 'buyer'
+  | 'business_dealership'
+  | 'other';
+
+export type CompensationCondition =
+  | 'on_completed_sale'
+  | 'on_successful_connection'
+  | 'other';
+
+export type CompensationAgreementStatus =
+  | 'Not specified'
+  | 'Proposed'
+  | 'Negotiating'
+  | 'Agreed';
+
+export interface CompensationProposal {
+  type: CompensationType;
+  percentage?: string;
+  fixedAmount?: string;
+  paidBy?: CompensationPayer;
+  paidByCustom?: string;
+  condition?: CompensationCondition;
+  conditionCustom?: string;
+}
+
+export interface ConnectionCompensationRecord {
+  id: string;
+  actorName: string;
+  summary: string;
+  status: CompensationAgreementStatus;
+  timestamp: string;
+}
+
 export type NegotiationEntryStatus =
   | 'Pending'
   | 'Accepted'
@@ -67,6 +144,7 @@ export interface NegotiationEntry {
   proposedPrice: string;
   proposedCommission: string;
   commissionPayer?: CommissionPayer;
+  compensation?: CompensationProposal;
   message?: string;
   status: NegotiationEntryStatus;
 }
@@ -105,6 +183,9 @@ export interface OpportunityRequest {
   memberSince?: string;
   requesterPhone?: string;
   negotiableCommission?: boolean;
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
   note: string;
   specs: {
     transmission: string;
@@ -156,6 +237,10 @@ export interface AgentOffer {
   requesterAccountType?: AccountType;
   requesterBusinessName?: string;
   submittingBusinessName?: string;
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
+  compensationStatus?: CompensationAgreementStatus;
   status: OfferStatus;
   awaitingActionFrom?: 'requester' | 'agent';
   submittedAt: string;
@@ -183,6 +268,12 @@ export interface AgentConnection {
   agreedPrice?: string;
   agreedFee: string;
   vehicleSummary?: string;
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
+  compensationStatus?: CompensationAgreementStatus;
+  compensationConfirmedBy?: ('requester' | 'agent')[];
+  compensationHistory?: ConnectionCompensationRecord[];
   milestone: ConnectionMilestone;
   vehicleStatus?: 'In progress' | 'Vehicle transaction completed' | 'Cancelled';
   confirmationState: 'Mutually confirmed' | 'Awaiting confirmation' | 'Self-reported';
@@ -345,6 +436,8 @@ export interface PersonalBuyDraft {
   fullName: string;
   phoneDigits: string;
   preferredContact: 'WhatsApp' | 'Phone call';
+  representation?: RepresentationDetails;
+  compensation?: CompensationProposal;
 }
 
 export interface PersonalSellDraft {
@@ -367,6 +460,9 @@ export interface PersonalSellDraft {
   fullName: string;
   phoneDigits: string;
   preferredContact: 'WhatsApp' | 'Phone call';
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
 }
 
 export interface BuyerRequestDraft {
@@ -441,6 +537,10 @@ export interface ConsumerOffer {
   status: ConsumerOfferStatus;
   awaitingActionFrom?: 'requester' | 'agent';
   agentPhone: string;
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
+  compensationStatus?: CompensationAgreementStatus;
   negotiationHistory?: NegotiationEntry[];
 }
 
@@ -470,6 +570,9 @@ export interface ConsumerRequest {
   remainingHours: number;
   expiresAtLabel: string;
   approachingExpiry?: boolean;
+  representation?: RepresentationDetails;
+  vehicleOwnership?: VehicleOwnershipDetails;
+  compensation?: CompensationProposal;
   notes: string;
   linkedOpportunityId?: string;
 }

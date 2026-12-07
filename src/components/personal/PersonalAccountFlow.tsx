@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { ZaviiLogo } from '../ZaviiLogo';
 import {
+  AuthSession,
   CarCategory,
   PersonalBuyDraft,
   PersonalParticipationRecord,
@@ -37,6 +38,17 @@ import {
 } from '../auth/mockAuthStore';
 import { useLegal } from '../../context/LegalContext';
 import { InlineErrorAlert } from '../feedback/StatePrimitives';
+import {
+  CompensationSection,
+  RepresentationSection,
+  VehicleOwnershipSection,
+  formatCompensationCompact,
+  formatRepresentationSummary,
+  formatVehicleOwnershipSummary,
+  validateCompensation,
+  validateRepresentation,
+  validateVehicleOwnership,
+} from '../common/OpportunityTermsFields';
 
 export interface PersonalSubmissionResult {
   submissionType: PersonalSubmissionType;
@@ -51,6 +63,7 @@ export interface PersonalSubmissionResult {
 
 interface PersonalAccountFlowProps {
   initialDirection?: PersonalSubmissionType | null;
+  session?: AuthSession | null;
   submittedPhonesHistory: string[];
   onSubmissionCreated: (result: PersonalSubmissionResult) => void;
   onEnterWorkspace: () => void;
@@ -89,6 +102,7 @@ const PHOTO_QUICK_TAGS = [
 
 export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
   initialDirection = null,
+  session = null,
   submittedPhonesHistory,
   onSubmissionCreated,
   onEnterWorkspace,
@@ -105,6 +119,13 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
   // Step 1 = Choose Buy/Sell; Steps 2..N-2 = Questions; Step N-1 = Review; Step N = Confirmation
   const [step, setStep] = useState<number>(initialDirection ? 2 : 1);
 
+  const sessionLocalPhone = session?.phone
+    ? formatZambianLocalDigits(normalizeZambianMobileDigits(session.phone))
+    : '';
+  const defaultCity = session?.city || 'Lusaka';
+  const defaultProvince =
+    session?.province || CITY_TO_PROVINCE[defaultCity] || 'Lusaka Province';
+
   const [buyDraft, setBuyDraft] = useState<PersonalBuyDraft>({
     make: 'Toyota',
     model: 'Harrier',
@@ -115,13 +136,15 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
     minBudget: '',
     maxBudget: '220,000',
     currency: 'ZMW',
-    country: 'Zambia',
-    province: 'Lusaka Province',
-    city: 'Lusaka',
+    country: session?.country || 'Zambia',
+    province: defaultProvince,
+    city: defaultCity,
     cityOrTownNote: '',
-    fullName: '',
-    phoneDigits: '',
-    preferredContact: 'WhatsApp',
+    fullName: session?.fullName || '',
+    phoneDigits: sessionLocalPhone,
+    preferredContact: session?.preferredContact || 'WhatsApp',
+    representation: { representing: 'me' },
+    compensation: undefined,
   });
 
   const [sellDraft, setSellDraft] = useState<PersonalSellDraft>({
@@ -135,15 +158,18 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
     askingPrice: '95,000',
     currency: 'ZMW',
     priceFlexibility: 'Negotiable',
-    country: 'Zambia',
-    province: 'Lusaka Province',
-    city: 'Lusaka',
+    country: session?.country || 'Zambia',
+    province: defaultProvince,
+    city: defaultCity,
     area: 'Woodlands',
     photos: [],
     notes: '',
-    fullName: '',
-    phoneDigits: '',
-    preferredContact: 'WhatsApp',
+    fullName: session?.fullName || '',
+    phoneDigits: sessionLocalPhone,
+    preferredContact: session?.preferredContact || 'WhatsApp',
+    representation: { representing: 'me' },
+    vehicleOwnership: { belongsTo: 'me', source: 'owner' },
+    compensation: undefined,
   });
 
   const [stepError, setStepError] = useState<string | null>(null);
@@ -241,6 +267,11 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
           setStepError('Enter the vehicle make and model, or select the general description option.');
           return;
         }
+        const repErr = validateRepresentation(buyDraft.representation);
+        if (repErr) {
+          setStepError(repErr);
+          return;
+        }
         setStep(3);
         return;
       }
@@ -248,6 +279,11 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
         const maxDigits = buyDraft.maxBudget.replace(/[^0-9]/g, '');
         if (!maxDigits || Number(maxDigits) <= 0) {
           setStepError('Enter your maximum budget to continue.');
+          return;
+        }
+        const compErr = validateCompensation(buyDraft.compensation);
+        if (compErr) {
+          setStepError(compErr);
           return;
         }
         setStep(4);
@@ -286,6 +322,16 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
           setStepError('Enter the make, model, and year of the vehicle.');
           return;
         }
+        const repErr = validateRepresentation(sellDraft.representation);
+        if (repErr) {
+          setStepError(repErr);
+          return;
+        }
+        const ownErr = validateVehicleOwnership(sellDraft.vehicleOwnership);
+        if (ownErr) {
+          setStepError(ownErr);
+          return;
+        }
         setStep(3);
         return;
       }
@@ -293,6 +339,11 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
         const priceDigits = sellDraft.askingPrice.replace(/[^0-9]/g, '');
         if (!priceDigits || Number(priceDigits) <= 0) {
           setStepError('Enter your asking price to continue.');
+          return;
+        }
+        const compErr = validateCompensation(sellDraft.compensation);
+        if (compErr) {
+          setStepError(compErr);
           return;
         }
         setStep(4);
@@ -720,6 +771,18 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
                     I&apos;m not sure of the exact model yet — let me describe what I want
                   </span>
                 </label>
+
+                <div className="pt-2 border-t border-[#F0F2F7]">
+                  <RepresentationSection
+                    value={buyDraft.representation || { representing: 'me' }}
+                    onChange={(rep) => {
+                      setBuyDraft((p) => ({ ...p, representation: rep }));
+                      setStepError(null);
+                    }}
+                    defaultBusinessName={session?.businessName}
+                    compact
+                  />
+                </div>
               </div>
             )}
 
@@ -829,6 +892,15 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
                     </button>
                   ))}
                 </div>
+
+                <CompensationSection
+                  value={buyDraft.compensation}
+                  onChange={(comp) => {
+                    setBuyDraft((p) => ({ ...p, compensation: comp }));
+                    setStepError(null);
+                  }}
+                  contextHint="Optional — leave unspecified or propose who pays."
+                />
               </div>
             )}
 
@@ -1034,6 +1106,32 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
                     />
                   </div>
                 </div>
+
+                <div className="pt-2 border-t border-[#F0F2F7] space-y-4">
+                  <RepresentationSection
+                    value={sellDraft.representation || { representing: 'me' }}
+                    onChange={(rep) => {
+                      setSellDraft((p) => ({ ...p, representation: rep }));
+                      setStepError(null);
+                    }}
+                    defaultBusinessName={session?.businessName}
+                    compact
+                  />
+
+                  <VehicleOwnershipSection
+                    value={
+                      sellDraft.vehicleOwnership || {
+                        belongsTo: 'me',
+                        source: 'owner',
+                      }
+                    }
+                    onChange={(own) => {
+                      setSellDraft((p) => ({ ...p, vehicleOwnership: own }));
+                      setStepError(null);
+                    }}
+                    defaultBusinessName={session?.businessName}
+                  />
+                </div>
               </div>
             )}
 
@@ -1121,6 +1219,15 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
                     ))}
                   </div>
                 </div>
+
+                <CompensationSection
+                  value={sellDraft.compensation}
+                  onChange={(comp) => {
+                    setSellDraft((p) => ({ ...p, compensation: comp }));
+                    setStepError(null);
+                  }}
+                  contextHint="Optional — propose compensation if working with an agent, or leave unspecified."
+                />
               </div>
             )}
 
@@ -1525,6 +1632,59 @@ export const PersonalAccountFlow: React.FC<PersonalAccountFlowProps> = ({
                       </button>
                     </div>
                   )}
+
+                  <div className="rounded-[14px] border border-[#E7EAF2] bg-[#F8F9FC] p-3.5 flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6E758A]">
+                        {isBuy ? 'Representing' : 'Representing & vehicle ownership'}
+                      </div>
+                      <div className="text-[12.5px] font-medium text-[#0F1633]">
+                        {formatRepresentationSummary(
+                          isBuy ? buyDraft.representation : sellDraft.representation
+                        )}
+                      </div>
+                      {!isBuy && (() => {
+                        const ownSummary = formatVehicleOwnershipSummary(
+                          sellDraft.vehicleOwnership
+                        );
+                        if (!ownSummary) return null;
+                        return (
+                          <div className="text-[12px] text-[#4C5570]">
+                            Vehicle belongs to {ownSummary.ownerText} · Source: {ownSummary.sourceText}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="text-[12px] font-semibold text-[#0E7A50] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Edit
+                    </button>
+                  </div>
+
+                  <div className="rounded-[14px] border border-[#E7EAF2] bg-[#F8F9FC] p-3.5 flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6E758A]">
+                        Compensation
+                      </div>
+                      <div className="text-[12.5px] font-medium text-[#0F1633] mt-0.5">
+                        {formatCompensationCompact(
+                          isBuy ? buyDraft.compensation : sellDraft.compensation
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStep(3)}
+                      className="text-[12px] font-semibold text-[#0E7A50] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Edit
+                    </button>
+                  </div>
                 </div>
 
                 {/* Phase 1 CAPTCHA / Abuse hook preview when triggered */}

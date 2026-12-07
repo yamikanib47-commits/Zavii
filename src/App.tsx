@@ -57,9 +57,15 @@ import { WalletView, WalletWorkspace } from './components/wallet/WalletWorkspace
 import { OpportunityJourney } from './components/opportunities/OpportunityJourney';
 import { OpportunitiesFilterPage } from './components/opportunities/OpportunitiesFilterPage';
 import {
+  ConnectionCompensationAction,
   ConnectionsWorkspace,
   MyOffersWorkspace,
 } from './components/opportunities/OfferAndConnectionViews';
+import {
+  formatCompensationCompact,
+  formatCompensationValue,
+  mapPaidByToLegacyPayer,
+} from './components/common/OpportunityTermsFields';
 import {
   DEFAULT_OPPORTUNITY_FILTERS,
   INITIAL_CONNECTIONS,
@@ -76,6 +82,9 @@ import {
   AgentOffer,
   AuthSession,
   CarCategory,
+  CompensationAgreementStatus,
+  CompensationProposal,
+  ConnectionCompensationRecord,
   ConnectionMilestone,
   ConsumerOffer,
   ConsumerRequest,
@@ -89,9 +98,11 @@ import {
   ProfileSectionId,
   ProfileStateData,
   PublicBusinessProfileData,
+  RepresentationDetails,
   RequestDirection,
   SortOption,
   SourcingMethod,
+  VehicleOwnershipDetails,
   WorkspaceTab,
   ZaviiNotification,
 } from './types/leads';
@@ -616,10 +627,15 @@ function ZaviiWorkspace({
         remainingHours: 168,
         expiresAtLabel: '7 days left',
         approachingExpiry: false,
+        representation: draft.representation,
+        compensation: draft.compensation,
         notes:
           draft.generalDescription.trim() ||
           'Looking for a clean unit with verified documentation.',
       };
+      const hasBuyComp = Boolean(
+        draft.compensation && draft.compensation.type !== 'none'
+      );
       const matchedOffer: ConsumerOffer = {
         id: `coff-${Date.now()}`,
         refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
@@ -631,9 +647,18 @@ function ZaviiWorkspace({
         title: `${makeModelLabel} sourcing match`,
         summary: `Clean unit matching your specs in ${draft.city}. Available for viewing this week.`,
         vehicleOrPlanPrice: budgetDisplay,
-        proposedFee: 'K4,500',
-        commissionPayer: 'Buyer',
-        terms: 'Commission due on completion',
+        proposedFee: hasBuyComp
+          ? formatCompensationValue(draft.compensation)
+          : 'Not specified',
+        commissionPayer:
+          hasBuyComp && draft.compensation?.paidBy
+            ? mapPaidByToLegacyPayer(draft.compensation.paidBy, 'buyer')
+            : undefined,
+        compensation: hasBuyComp ? draft.compensation : undefined,
+        compensationStatus: hasBuyComp ? 'Proposed' : 'Not specified',
+        terms: hasBuyComp
+          ? formatCompensationCompact(draft.compensation)
+          : 'Compensation open / to be agreed',
         timeline: 'Ready in 3–5 days',
         submittedAt: 'Just now',
         sourcingMethod: 'I already have a matching vehicle',
@@ -696,8 +721,14 @@ function ZaviiWorkspace({
         timeframeDays: 7,
         remainingHours: 168,
         expiresAtLabel: '7 days left',
+        representation: draft.representation,
+        vehicleOwnership: draft.vehicleOwnership,
+        compensation: draft.compensation,
         notes: draft.notes.trim() || 'Seller available for accompanied viewings.',
       };
+      const hasSellComp = Boolean(
+        draft.compensation && draft.compensation.type !== 'none'
+      );
       const matchedProposal: ConsumerOffer = {
         id: `coff-${Date.now()}`,
         refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
@@ -707,11 +738,20 @@ function ZaviiWorkspace({
         agentBadge: 'Verified Dealership',
         location: draft.city,
         title: `Selling proposal · ${draft.year} ${makeModelLabel}`,
-        summary: `Bring vetted buyers in ${draft.area || draft.city}, ${draft.city}. You keep full control of your vehicle.`,
+        summary: `Bring vetted buyers in ${draft.area || draft.city}, ${draft.city}. Owner keeps full control of the vehicle.`,
         vehicleOrPlanPrice: askingDisplay,
-        proposedFee: 'K3,200',
-        commissionPayer: 'Seller',
-        terms: 'Seller retains vehicle control',
+        proposedFee: hasSellComp
+          ? formatCompensationValue(draft.compensation)
+          : 'Not specified',
+        commissionPayer:
+          hasSellComp && draft.compensation?.paidBy
+            ? mapPaidByToLegacyPayer(draft.compensation.paidBy, 'seller')
+            : undefined,
+        compensation: hasSellComp ? draft.compensation : undefined,
+        compensationStatus: hasSellComp ? 'Proposed' : 'Not specified',
+        terms: hasSellComp
+          ? formatCompensationCompact(draft.compensation)
+          : 'Compensation open / to be agreed',
         timeline: 'First viewings in 48h',
         submittedAt: 'Just now',
         sourcingMethod: 'I have a potential seller',
@@ -766,6 +806,15 @@ function ZaviiWorkspace({
       timeframeDays: updated.timeframeDays,
       expiresAtLabel: updated.expiresAtLabel,
       approachingExpiry: updated.approachingExpiry,
+      representation: updated.representation,
+      vehicleOwnership: updated.vehicleOwnership,
+      compensation: updated.compensation,
+      feeDisplay: updated.compensation
+        ? formatCompensationValue(updated.compensation)
+        : 'Not specified',
+      termsSummary: updated.compensation
+        ? formatCompensationCompact(updated.compensation)
+        : 'Open / to be agreed',
       note: updated.notes,
       specs: {
         transmission: updated.transmission,
@@ -931,9 +980,8 @@ function ZaviiWorkspace({
                   submittedAt: o.submittedAt || 'Today',
                   proposedPrice: o.vehicleOrPlanPrice,
                   proposedCommission: o.proposedFee,
-                  commissionPayer:
-                    o.commissionPayer ||
-                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  commissionPayer: o.commissionPayer,
+                  compensation: o.compensation,
                   message: o.summary,
                   status: 'Accepted',
                 },
@@ -946,6 +994,21 @@ function ZaviiWorkspace({
         };
       })
     );
+    const hasComp = Boolean(
+      offer.compensation && offer.compensation.type !== 'none'
+    );
+    const bothConfirmed = hasComp && offer.awaitingActionFrom !== 'agent';
+    const compStatus: CompensationAgreementStatus = !hasComp
+      ? 'Not specified'
+      : bothConfirmed
+      ? 'Agreed'
+      : 'Proposed';
+    const confirmedBy: ('requester' | 'agent')[] = !hasComp
+      ? []
+      : bothConfirmed
+      ? ['agent', 'requester']
+      : ['requester'];
+
     const newConnection: AgentConnection = {
       id: `cconn-${Date.now()}`,
       refCode: `ZAV-LSK-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -955,7 +1018,14 @@ function ZaviiWorkspace({
       phone: offer.agentPhone,
       location: offer.location,
       agreedPrice: offer.vehicleOrPlanPrice,
-      agreedFee: offer.proposedFee,
+      agreedFee: offer.compensation
+        ? formatCompensationValue(offer.compensation)
+        : offer.proposedFee || 'Not specified',
+      representation: offer.representation,
+      vehicleOwnership: offer.vehicleOwnership,
+      compensation: offer.compensation,
+      compensationStatus: compStatus,
+      compensationConfirmedBy: confirmedBy,
       milestone: 'Connected',
       confirmationState: 'Mutually confirmed',
       createdAt: 'Just now',
@@ -1040,9 +1110,8 @@ function ZaviiWorkspace({
                   submittedAt: o.submittedAt || 'Earlier',
                   proposedPrice: o.vehicleOrPlanPrice,
                   proposedCommission: o.proposedFee,
-                  commissionPayer:
-                    o.commissionPayer ||
-                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  commissionPayer: o.commissionPayer,
+                  compensation: o.compensation,
                   message: o.summary,
                   status: 'Superseded',
                 },
@@ -1056,14 +1125,20 @@ function ZaviiWorkspace({
           proposedPrice: payload.proposedPrice,
           proposedCommission: payload.proposedCommission,
           commissionPayer: payload.commissionPayer,
+          compensation: payload.compensation,
           message: payload.message || undefined,
           status: 'Pending',
         };
+        const hasComp = Boolean(
+          payload.compensation && payload.compensation.type !== 'none'
+        );
         return {
           ...o,
           vehicleOrPlanPrice: payload.proposedPrice,
           proposedFee: payload.proposedCommission,
           commissionPayer: payload.commissionPayer,
+          compensation: payload.compensation,
+          compensationStatus: hasComp ? 'Negotiating' : 'Not specified',
           submittedAt: 'Just now',
           status: 'Counteroffer Sent',
           awaitingActionFrom: 'agent',
@@ -1117,6 +1192,105 @@ function ZaviiWorkspace({
           ? { ...c, cancelled: true, vehicleStatus: 'Cancelled' }
           : c
       )
+    );
+  };
+
+  const handleUpdateConnectionCompensation = (
+    scope: 'agent' | 'consumer',
+    connId: string,
+    payload: ConnectionCompensationAction
+  ) => {
+    const updater =
+      scope === 'consumer' ? setConsumerConnections : setConnections;
+    const myRoleKey: 'requester' | 'agent' =
+      scope === 'consumer' ? 'requester' : 'agent';
+    const actorLabel =
+      session?.businessName || session?.fullName || (scope === 'consumer' ? 'Requester' : 'Agent');
+
+    updater((prev) =>
+      prev.map((c) => {
+        if (c.id !== connId) return c;
+        const prevHistory = c.compensationHistory || [];
+
+        if (payload.action === 'reset_unspecified') {
+          const entry: ConnectionCompensationRecord = {
+            id: `comp-${Date.now()}`,
+            actorName: actorLabel,
+            summary: 'Left compensation unspecified',
+            status: 'Not specified',
+            timestamp: 'Just now',
+          };
+          return {
+            ...c,
+            compensation: undefined,
+            agreedFee: 'Not specified',
+            compensationStatus: 'Not specified',
+            compensationConfirmedBy: [],
+            compensationHistory: [...prevHistory, entry],
+          };
+        }
+
+        if (payload.action === 'agree') {
+          const nextConfirmed = Array.from(
+            new Set([...(c.compensationConfirmedBy || []), myRoleKey])
+          ) as ('requester' | 'agent')[];
+          const bothConfirmed =
+            nextConfirmed.includes('requester') && nextConfirmed.includes('agent');
+          const hasComp = Boolean(
+            c.compensation && c.compensation.type !== 'none'
+          );
+          const nextStatus: CompensationAgreementStatus = !hasComp
+            ? 'Not specified'
+            : bothConfirmed
+            ? 'Agreed'
+            : c.compensationStatus === 'Negotiating'
+            ? 'Negotiating'
+            : 'Proposed';
+          const entry: ConnectionCompensationRecord = {
+            id: `comp-${Date.now()}`,
+            actorName: actorLabel,
+            summary: bothConfirmed
+              ? `Confirmed ${formatCompensationCompact(c.compensation)} (both parties agreed)`
+              : `Confirmed ${formatCompensationCompact(c.compensation)} (awaiting other party)`,
+            status: nextStatus,
+            timestamp: 'Just now',
+          };
+          return {
+            ...c,
+            compensationStatus: nextStatus,
+            compensationConfirmedBy: nextConfirmed,
+            compensationHistory: [...prevHistory, entry],
+          };
+        }
+
+        const nextComp = payload.compensation;
+        const isNone = !nextComp || nextComp.type === 'none';
+        const nextStatus: CompensationAgreementStatus = isNone
+          ? 'Not specified'
+          : payload.action === 'revise'
+          ? 'Negotiating'
+          : 'Proposed';
+        const nextConfirmed: ('requester' | 'agent')[] = isNone ? [] : [myRoleKey];
+        const entry: ConnectionCompensationRecord = {
+          id: `comp-${Date.now()}`,
+          actorName: actorLabel,
+          summary: isNone
+            ? 'Selected no compensation (None)'
+            : `${
+                payload.action === 'revise' ? 'Revised to' : 'Proposed'
+              } ${formatCompensationCompact(nextComp)}`,
+          status: nextStatus,
+          timestamp: 'Just now',
+        };
+        return {
+          ...c,
+          compensation: nextComp,
+          agreedFee: nextComp ? formatCompensationValue(nextComp) : 'Not specified',
+          compensationStatus: nextStatus,
+          compensationConfirmedBy: nextConfirmed,
+          compensationHistory: [...prevHistory, entry],
+        };
+      })
     );
   };
 
@@ -1322,16 +1496,23 @@ function ZaviiWorkspace({
     sourcingMethod,
     proposedPrice,
     proposedFee,
+    representation,
+    vehicleOwnership,
+    compensation,
     message,
   }: {
     opportunity: OpportunityRequest;
     sourcingMethod: SourcingMethod;
     proposedPrice: string;
     proposedFee: string;
+    representation?: RepresentationDetails;
+    vehicleOwnership?: VehicleOwnershipDetails;
+    compensation?: CompensationProposal;
     message: string;
   }): AgentOffer => {
     const submittingBizName =
       session?.businessName || session?.fullName || 'Mwansa Auto Connect';
+    const hasComp = Boolean(compensation && compensation.type !== 'none');
     const newOffer: AgentOffer = {
       id: `off-${Date.now()}`,
       refCode: `OFF-${Math.floor(9100 + Math.random() * 899)}`,
@@ -1343,8 +1524,16 @@ function ZaviiWorkspace({
       sourcingMethod,
       proposedPrice,
       proposedVehicleOrPlan: `${sourcingMethod} · ${proposedPrice}`,
-      proposedFee,
-      commissionPayer: opportunity.direction === 'seller' ? 'Seller' : 'Buyer',
+      proposedFee: compensation
+        ? formatCompensationValue(compensation)
+        : proposedFee || 'Not specified',
+      commissionPayer: compensation?.paidBy
+        ? mapPaidByToLegacyPayer(compensation.paidBy, opportunity.direction)
+        : undefined,
+      representation,
+      vehicleOwnership,
+      compensation,
+      compensationStatus: hasComp ? 'Proposed' : 'Not specified',
       message,
       requesterName: opportunity.requesterName || 'Verified Member',
       requesterAccountType: opportunity.requesterAccountType || 'PERSONAL',
@@ -1420,9 +1609,8 @@ function ZaviiWorkspace({
                   submittedAt: o.submittedAt || 'Earlier',
                   proposedPrice: o.proposedPrice || 'Agreed budget',
                   proposedCommission: o.proposedFee,
-                  commissionPayer:
-                    o.commissionPayer ||
-                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  commissionPayer: o.commissionPayer,
+                  compensation: o.compensation,
                   message: o.message,
                   status: 'Superseded',
                 },
@@ -1441,14 +1629,20 @@ function ZaviiWorkspace({
           proposedPrice: payload.proposedPrice,
           proposedCommission: payload.proposedCommission,
           commissionPayer: payload.commissionPayer,
+          compensation: payload.compensation,
           message: payload.message || undefined,
           status: 'Pending',
         };
+        const hasComp = Boolean(
+          payload.compensation && payload.compensation.type !== 'none'
+        );
         return {
           ...o,
           proposedPrice: payload.proposedPrice,
           proposedFee: payload.proposedCommission,
           commissionPayer: payload.commissionPayer,
+          compensation: payload.compensation,
+          compensationStatus: hasComp ? 'Negotiating' : 'Not specified',
           message: payload.message || o.message,
           submittedAt: 'Just now',
           status: 'Counteroffer Sent',
@@ -1484,9 +1678,8 @@ function ZaviiWorkspace({
                   submittedAt: o.submittedAt,
                   proposedPrice: o.proposedPrice || 'Agreed budget',
                   proposedCommission: o.proposedFee,
-                  commissionPayer:
-                    o.commissionPayer ||
-                    (o.direction === 'seller' ? 'Seller' : 'Buyer'),
+                  commissionPayer: o.commissionPayer,
+                  compensation: o.compensation,
                   message: o.message,
                   status: 'Accepted' as const,
                 },
@@ -1499,6 +1692,21 @@ function ZaviiWorkspace({
         };
       })
     );
+    const hasComp = Boolean(
+      offer.compensation && offer.compensation.type !== 'none'
+    );
+    const bothConfirmed = hasComp && offer.awaitingActionFrom !== 'requester';
+    const compStatus: CompensationAgreementStatus = !hasComp
+      ? 'Not specified'
+      : bothConfirmed
+      ? 'Agreed'
+      : 'Proposed';
+    const confirmedBy: ('requester' | 'agent')[] = !hasComp
+      ? []
+      : bothConfirmed
+      ? ['agent', 'requester']
+      : ['agent'];
+
     const newConn: AgentConnection = {
       id: `conn-${Date.now()}`,
       refCode: `ZAV-LSK-${Math.floor(1100 + Math.random() * 899)}`,
@@ -1511,7 +1719,14 @@ function ZaviiWorkspace({
       phone: offer.requesterPhone || '+260 97 555 0148',
       location: offer.location,
       agreedPrice: offer.proposedPrice,
-      agreedFee: offer.proposedFee,
+      agreedFee: offer.compensation
+        ? formatCompensationValue(offer.compensation)
+        : offer.proposedFee || 'Not specified',
+      representation: offer.representation,
+      vehicleOwnership: offer.vehicleOwnership,
+      compensation: offer.compensation,
+      compensationStatus: compStatus,
+      compensationConfirmedBy: confirmedBy,
       vehicleSummary: offer.message || offer.proposedVehicleOrPlan,
       milestone: 'Connected',
       vehicleStatus: 'In progress',
@@ -2206,6 +2421,7 @@ function ZaviiWorkspace({
     return (
       <>
         <PersonalAccountFlow
+          session={session}
           initialDirection={personalFlowInitialDirection}
           submittedPhonesHistory={submittedPhonesHistory}
           onSubmissionCreated={handlePersonalSubmissionComplete}
@@ -2342,6 +2558,9 @@ function ZaviiWorkspace({
               onCloseRequest={handleCloseConsumerRequest}
               onDeleteRequest={handleDeleteConsumerRequest}
               onUpdateMilestone={handleUpdateConsumerMilestone}
+              onUpdateConnectionCompensation={(connId, payload) =>
+                handleUpdateConnectionCompensation('consumer', connId, payload)
+              }
               onCompleteTransaction={handleCompleteConsumerTransaction}
               onReportConnectionIssue={handleReportConsumerConnectionIssue}
               onCancelConnection={handleCancelConsumerConnection}
@@ -3472,6 +3691,9 @@ function ZaviiWorkspace({
             onResolveRestriction={handleResolveAgentRestriction}
             onSelectConnection={setSelectedConnectionId}
             onUpdateMilestone={handleUpdateMilestone}
+            onUpdateConnectionCompensation={(connId, payload) =>
+              handleUpdateConnectionCompensation('agent', connId, payload)
+            }
             onMarkVehicleCompleted={handleMarkVehicleCompleted}
             onReportIssue={handleReportConnectionIssue}
             onCancelConnection={handleCancelConnection}

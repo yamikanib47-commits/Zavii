@@ -17,6 +17,7 @@ import {
   AccountRestrictionStatus,
   AgentConnection,
   AgentOffer,
+  CompensationProposal,
   ConnectionMilestone,
   OfferStatus,
 } from '../../types/leads';
@@ -41,6 +42,20 @@ import {
 } from '../feedback/StatePrimitives';
 import { resolvePublicBusinessProfileByName } from '../../data/businessProfiles';
 import { ExpandableBusinessProfile } from '../business/ExpandableBusinessProfile';
+import {
+  CompensationSection,
+  OpportunityTermsSummary,
+  formatCompensationValue,
+  formatConditionLabel,
+  formatPaidByLabel,
+  getCompensationStatus,
+  validateCompensation,
+} from '../common/OpportunityTermsFields';
+
+export interface ConnectionCompensationAction {
+  action: 'agree' | 'propose' | 'revise' | 'reset_unspecified';
+  compensation?: CompensationProposal;
+}
 
 const OFFER_STATUS_FILTERS: ('All' | OfferStatus)[] = [
   'All',
@@ -210,11 +225,20 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
       summary: liveOffer.proposedVehicleOrPlan,
       sourcingMethod: liveOffer.sourcingMethod,
       proposedPrice: liveOffer.proposedPrice || 'Agreed budget',
-      proposedCommission: liveOffer.proposedFee,
-      commissionPayer:
-        liveOffer.commissionPayer ||
-        (liveOffer.direction === 'seller' ? 'Seller' : 'Buyer'),
-      terms: 'Payable upon completion of vehicle transaction',
+      proposedCommission: liveOffer.compensation
+        ? formatCompensationValue(liveOffer.compensation)
+        : liveOffer.proposedFee || 'Not specified',
+      commissionPayer: liveOffer.commissionPayer,
+      representation: liveOffer.representation,
+      vehicleOwnership: liveOffer.vehicleOwnership,
+      compensation: liveOffer.compensation,
+      compensationStatus: liveOffer.compensationStatus,
+      terms: liveOffer.compensation?.condition
+        ? formatConditionLabel(
+            liveOffer.compensation.condition,
+            liveOffer.compensation.conditionCustom
+          )
+        : undefined,
       submittedAt: liveOffer.submittedAt,
       message: liveOffer.message,
       counterpartyName: liveOffer.requesterName || 'Verified Member',
@@ -225,8 +249,24 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
       negotiationHistory: liveOffer.negotiationHistory,
     };
 
-    const triggerAgreement = () =>
-      openOfferAgreement(
+    const triggerAgreement = () => {
+      const compValue = liveOffer.compensation
+        ? formatCompensationValue(liveOffer.compensation)
+        : liveOffer.proposedFee || 'Not specified';
+      const payerText = liveOffer.compensation?.paidBy
+        ? formatPaidByLabel(
+            liveOffer.compensation.paidBy,
+            liveOffer.compensation.paidByCustom
+          )
+        : liveOffer.commissionPayer || 'To be agreed';
+      const conditionText = liveOffer.compensation?.condition
+        ? formatConditionLabel(
+            liveOffer.compensation.condition,
+            liveOffer.compensation.conditionCustom
+          )
+        : 'Upon completion of vehicle sale and handover';
+
+      return openOfferAgreement(
         {
           offerId: liveOffer.id,
           referenceId: liveOffer.refCode || liveOffer.id.toUpperCase(),
@@ -235,12 +275,9 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
             liveOffer.sourcingMethod || liveOffer.proposedVehicleOrPlan,
           location: liveOffer.location,
           proposedPrice: liveOffer.proposedPrice || 'Agreed budget',
-          agreedCommission: liveOffer.proposedFee,
-          commissionPayer:
-            liveOffer.commissionPayer ||
-            (liveOffer.direction === 'seller' ? 'Seller' : 'Buyer'),
-          commissionPayableWhen:
-            'Upon completion of vehicle sale and handover',
+          agreedCommission: compValue,
+          commissionPayer: payerText,
+          commissionPayableWhen: conditionText,
           requesterName: liveOffer.requesterName || 'Verified Member',
           requesterPhone: liveOffer.requesterPhone,
           agentName:
@@ -255,6 +292,7 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
           setCreatedConnection(conn);
         }
       );
+    };
 
     const isBusinessRequester = liveOffer.requesterAccountType === 'BUSINESS';
     const businessRequesterProfile = isBusinessRequester
@@ -393,8 +431,12 @@ export const MyOffersWorkspace: React.FC<MyOffersWorkspaceProps> = ({
                     ? `${offer.negotiationHistory.length} rounds`
                     : 'Submitted'
                 }
-                rightPrimary={offer.proposedFee}
-                rightLabel="Commission"
+                rightPrimary={
+                  offer.compensation
+                    ? formatCompensationValue(offer.compensation)
+                    : offer.proposedFee || 'Not specified'
+                }
+                rightLabel="Compensation"
                 rightSecondary={
                   offer.direction === 'seller' ? 'Seller request' : 'Buyer request'
                 }
@@ -431,6 +473,10 @@ interface ConnectionsWorkspaceProps {
   onResolveRestriction?: () => void;
   onSelectConnection: (id: string | null) => void;
   onUpdateMilestone: (connId: string, milestone: ConnectionMilestone) => void;
+  onUpdateConnectionCompensation?: (
+    connId: string,
+    payload: ConnectionCompensationAction
+  ) => void;
   onMarkVehicleCompleted: (connId: string) => void;
   onReportIssue: (connId: string, reason: string) => void;
   onCancelConnection: (connId: string) => void;
@@ -446,6 +492,7 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
   onResolveRestriction,
   onSelectConnection,
   onUpdateMilestone,
+  onUpdateConnectionCompensation,
   onMarkVehicleCompleted,
   onReportIssue,
   onCancelConnection,
@@ -458,6 +505,11 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
   const [isReportingIssue, setIsReportingIssue] = useState(false);
   const [updatingStage, setUpdatingStage] = useState<ConnectionMilestone | null>(null);
   const [stageNotice, setStageNotice] = useState<string | null>(null);
+  const [editingCompForId, setEditingCompForId] = useState<string | null>(null);
+  const [draftComp, setDraftComp] = useState<CompensationProposal | undefined>(
+    undefined
+  );
+  const [compError, setCompError] = useState<string | null>(null);
   const { requestConfirmation, showSuccess, closeAll } = useActionFeedback();
   const { openDocument } = useLegal();
 
@@ -636,24 +688,255 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[#F8F9FC] border border-[#E7EAF2] p-4">
-            <div>
-              <span className="text-[11px] text-[#6E758A] block">Agreed price</span>
-              <span className="text-[20px] font-semibold text-[#0F1633] tabular-nums">
-                {activeConnection.agreedPrice || 'As agreed'}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-[11px] text-[#6E758A] block">Agreed commission</span>
-              <span className="text-[20px] font-semibold text-[#118C5B] tabular-nums">
-                {activeConnection.agreedFee}
-              </span>
-            </div>
-          </div>
+          {(activeConnection.representation || activeConnection.vehicleOwnership) && (
+            <OpportunityTermsSummary
+              representation={activeConnection.representation}
+              vehicleOwnership={activeConnection.vehicleOwnership}
+              showCompensation={false}
+            />
+          )}
+
+          {(() => {
+            const compStatus = getCompensationStatus(
+              activeConnection.compensation,
+              activeConnection.compensationStatus
+            );
+            const compDisplay = activeConnection.compensation
+              ? formatCompensationValue(activeConnection.compensation)
+              : activeConnection.agreedFee || 'Not specified';
+            const myRoleKey: 'requester' | 'agent' =
+              viewerRole === 'consumer' ? 'requester' : 'agent';
+            const confirmedBy = activeConnection.compensationConfirmedBy || [];
+            const viewerHasConfirmed = confirmedBy.includes(myRoleKey);
+            const isEditingComp = editingCompForId === activeConnection.id;
+
+            const statusColor =
+              compStatus === 'Agreed'
+                ? 'bg-[#66F7C2] text-[#0F1633]'
+                : compStatus === 'Negotiating'
+                ? 'bg-[#FEF3C7] text-[#B45309]'
+                : compStatus === 'Proposed'
+                ? 'bg-[#E8FAF3] text-[#118C5B]'
+                : 'bg-[#EEF0F6] text-[#4C5570]';
+
+            return (
+              <>
+                <div className="grid grid-cols-2 gap-3 rounded-[16px] bg-[#F8F9FC] border border-[#E7EAF2] p-4">
+                  <div>
+                    <span className="text-[11px] text-[#6E758A] block">
+                      Agreed price
+                    </span>
+                    <span className="text-[20px] font-semibold text-[#0F1633] tabular-nums">
+                      {activeConnection.agreedPrice || 'As agreed'}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] text-[#6E758A] block">
+                      {compStatus === 'Agreed'
+                        ? 'Agreed compensation'
+                        : 'Compensation'}
+                    </span>
+                    <span className="text-[20px] font-semibold text-[#118C5B] tabular-nums">
+                      {compDisplay}
+                    </span>
+                    <span className="block text-[11px] text-[#6E758A] mt-0.5">
+                      Status: {compStatus}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Connection-level Compensation Agreement Controls */}
+                <div className="rounded-[16px] border border-[#E7EAF2] bg-white p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-semibold text-[#0F1633]">
+                      Compensation agreement
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusColor}`}
+                    >
+                      {compStatus}
+                    </span>
+                  </div>
+
+                  {activeConnection.compensation &&
+                  activeConnection.compensation.type !== 'none' ? (
+                    <dl className="space-y-1.5 text-[12px]">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[#6E758A]">Paid by</dt>
+                        <dd className="font-medium text-[#0F1633] text-right">
+                          {formatPaidByLabel(
+                            activeConnection.compensation.paidBy,
+                            activeConnection.compensation.paidByCustom
+                          )}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-[#6E758A]">Condition</dt>
+                        <dd className="font-medium text-[#0F1633] text-right">
+                          {formatConditionLabel(
+                            activeConnection.compensation.condition,
+                            activeConnection.compensation.conditionCustom
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  ) : (
+                    <p className="text-[12px] text-[#6E758A]">
+                      No compensation arrangement specified yet. Parties can propose terms or leave it unspecified.
+                    </p>
+                  )}
+
+                  {(compStatus === 'Proposed' || compStatus === 'Negotiating') &&
+                    viewerHasConfirmed && (
+                      <div className="text-[11.5px] font-medium text-[#0E7A50] bg-[#E8FAF3] rounded-[10px] px-3 py-2">
+                        You confirmed these terms — waiting for the other party to confirm before marking Agreed.
+                      </div>
+                    )}
+
+                  {!isCancelled &&
+                    onUpdateConnectionCompensation &&
+                    !isEditingComp && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {(compStatus === 'Proposed' ||
+                          compStatus === 'Negotiating') &&
+                          !viewerHasConfirmed && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateConnectionCompensation(
+                                  activeConnection.id,
+                                  { action: 'agree' }
+                                )
+                              }
+                              className="min-h-[38px] px-4 rounded-full bg-[#66F7C2] hover:bg-[#52ebb2] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
+                            >
+                              Agree to terms
+                            </button>
+                          )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraftComp(
+                              activeConnection.compensation || { type: 'none' }
+                            );
+                            setCompError(null);
+                            setEditingCompForId(activeConnection.id);
+                          }}
+                          className="min-h-[38px] px-4 rounded-full bg-[#EEF0F6] hover:bg-[#E1E5F0] text-[#0F1633] text-[12px] font-semibold cursor-pointer"
+                        >
+                          {compStatus === 'Not specified'
+                            ? 'Propose compensation'
+                            : compStatus === 'Agreed'
+                            ? 'Propose change'
+                            : 'Negotiate / Revise'}
+                        </button>
+
+                        {compStatus !== 'Not specified' && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateConnectionCompensation(
+                                activeConnection.id,
+                                { action: 'reset_unspecified' }
+                              )
+                            }
+                            className="min-h-[38px] px-3 text-[12px] font-medium text-[#6E758A] hover:text-[#0F1633] cursor-pointer"
+                          >
+                            Leave unspecified
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                  {!isCancelled &&
+                    onUpdateConnectionCompensation &&
+                    isEditingComp && (
+                      <div className="space-y-3 pt-1">
+                        <CompensationSection
+                          value={draftComp}
+                          onChange={(c) => {
+                            setDraftComp(c);
+                            if (compError) setCompError(null);
+                          }}
+                          defaultExpanded
+                          contextHint="Propose or revise terms. Both parties must confirm before status becomes Agreed."
+                        />
+                        {compError && <InlineErrorAlert message={compError} />}
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCompForId(null);
+                              setCompError(null);
+                            }}
+                            className="min-h-[38px] px-4 rounded-full bg-[#EEF0F6] text-[#0F1633] text-[12px] font-medium cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const err = validateCompensation(draftComp);
+                              if (err) {
+                                setCompError(err);
+                                return;
+                              }
+                              onUpdateConnectionCompensation(
+                                activeConnection.id,
+                                {
+                                  action:
+                                    compStatus === 'Not specified'
+                                      ? 'propose'
+                                      : 'revise',
+                                  compensation: draftComp,
+                                }
+                              );
+                              setEditingCompForId(null);
+                              setCompError(null);
+                            }}
+                            className="min-h-[38px] px-4 rounded-full bg-[#0F1633] text-white text-[12px] font-semibold cursor-pointer"
+                          >
+                            Save &amp; Propose
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                  {activeConnection.compensationHistory &&
+                    activeConnection.compensationHistory.length > 0 && (
+                      <div className="pt-2 border-t border-[#F0F2F7] space-y-1.5">
+                        <div className="text-[11px] font-semibold text-[#6E758A]">
+                          Recent agreement activity
+                        </div>
+                        {activeConnection.compensationHistory
+                          .slice(-3)
+                          .map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between gap-3 text-[11.5px] text-[#4C5570]"
+                            >
+                              <span className="truncate">
+                                <strong className="text-[#0F1633]">
+                                  {item.actorName}:
+                                </strong>{' '}
+                                {item.summary}
+                              </span>
+                              <span className="text-[#8E95A8] shrink-0">
+                                {item.timestamp}
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                </div>
+              </>
+            );
+          })()}
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6E758A]">
             <span>
-              Any subsequent changes must be mutually agreed upon by both parties.
+              Payments settle directly between relevant parties. Any changes require mutual confirmation.
             </span>
             <button
               type="button"
@@ -1059,10 +1342,16 @@ export const ConnectionsWorkspace: React.FC<ConnectionsWorkspaceProps> = ({
               leftSecondary={conn.partyName}
               centerValue={conn.createdAt}
               centerLabel={conn.refCode}
-              rightPrimary={conn.agreedFee}
-              rightLabel="Commission"
+              rightPrimary={
+                conn.compensation
+                  ? formatCompensationValue(conn.compensation)
+                  : conn.agreedFee || 'Not specified'
+              }
+              rightLabel="Compensation"
               rightSecondary={
-                conn.vehicleStatus || 'In progress'
+                conn.compensationStatus ||
+                conn.vehicleStatus ||
+                'In progress'
               }
               verified
               verifiedLabel="Verified"

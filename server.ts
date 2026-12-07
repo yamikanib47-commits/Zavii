@@ -426,14 +426,11 @@ async function startServer() {
     const location = String(req.body?.location ?? 'Lusaka').trim();
     const proposedPrice = String(req.body?.proposedPrice ?? '').trim();
     const agreedCommission = String(req.body?.agreedCommission ?? '').trim();
-    const commissionPayerRaw = String(req.body?.commissionPayer ?? 'Buyer').trim();
     const commissionPayer: CommissionPayer =
-      commissionPayerRaw === 'Seller' || commissionPayerRaw === 'Shared / As agreed'
-        ? commissionPayerRaw
-        : 'Buyer';
+      String(req.body?.commissionPayer ?? '').trim() || 'To be agreed';
     const commissionPayableWhen =
       String(req.body?.commissionPayableWhen ?? '').trim() ||
-      'Upon completion of vehicle sale and handover';
+      'To be agreed';
     const requesterName = String(req.body?.requesterName ?? '').trim() || 'Zavii Requester';
     const requesterPhone = String(req.body?.requesterPhone ?? '').trim();
     const agentName = String(req.body?.agentName ?? '').trim() || 'Zavii Agent';

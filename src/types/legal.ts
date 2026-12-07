@@ -14,7 +14,11 @@ export type ConsentType =
 
 export type ConsentStatus = 'Accepted';
 
-export type CommissionPayer = 'Buyer' | 'Seller' | 'Shared / As agreed';
+export type CommissionPayer =
+  | 'Buyer'
+  | 'Seller'
+  | 'Shared / As agreed'
+  | (string & {});
 
 export interface LegalSectionContent {
   heading: string;
